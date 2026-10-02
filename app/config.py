@@ -1,0 +1,61 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    env: str = "development"
+    tz: str = "Asia/Seoul"
+    data_dir: Path = Path("./data")
+    public_base_url: str = "http://localhost:8000"
+
+    # 관리자 인증
+    session_secret: str = "change-me"
+    admin_password_hash: str = ""  # python -m app.cli hash-password
+    session_max_age_days: int = 30
+    # 로그인 쿠키의 Secure 속성. 비우면 운영(ENV 가 development 가 아님)에서 켜진다.
+    # Secure 쿠키는 HTTP 로 접속하면 브라우저가 저장·전송하지 않아 로그인이 풀린다.
+    # NAS 의 LAN 주소(http://IP:8800)로 직접 관리하려면 false (비밀번호가 평문으로 오간다는 점을 감수)
+    session_cookie_secure: bool | None = None
+
+    @field_validator("session_cookie_secure", mode="before")
+    @classmethod
+    def _empty_means_default(cls, v):
+        """`.env` 에 `SESSION_COOKIE_SECURE=` 처럼 값을 비워 두면 '지정 안 함'(기본 동작)으로 본다."""
+        return None if isinstance(v, str) and not v.strip() else v
+    login_max_failures: int = 5
+    login_lock_minutes: int = 15
+    login_fail_delay_sec: float = 0.5
+
+    # 업로드
+    max_upload_mb: int = 30
+    max_image_pixels: int = 60_000_000
+    keep_originals: bool = True
+    work_max_edge: int = 2000
+
+    # 디스플레이
+    rotation: int = 90  # 90 또는 270 (TRD O2, 거치 후 확정)
+    dither_palette: str = ""  # 'r,g,b;...' 6개. 비우면 기본 팔레트 (실측값으로 교체)
+
+    default_refresh_times: str = "07:00,18:00"
+
+    # 관리 화면의 "액자 펌웨어에 넣을 주소" 안내용. NAS 의 LAN 주소와 포트(8800)에 맞춘다 (예: http://192.168.0.10:8800)
+    lan_base_url: str = "http://<NAS의 IP>:8000"
+
+    # 프록시(NPM 등)를 거쳐 온 요청은 디바이스 API 를 404 로 숨긴다. LAN 직접 접속만 허용
+    device_lan_only: bool = True
+
+    # 디바이스 응답 (TRD §5.6)
+    min_advance_sec: int = 600  # 이 시간 안의 재호출은 같은 사진 (재시도 가드). 0 이면 호출마다 새 사진
+    early_tolerance_sec: int = 1200  # 갱신 시각보다 이만큼 일찍 깨어도 그 시각 것으로 보고 다음 시각을 안내
+    wake_margin_sec: int = 60
+    min_sleep_sec: int = 60
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

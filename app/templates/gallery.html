@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block main %}
+<main class="wrap">
+  <div class="pagehead">
+    <div>
+      <h1>사진</h1>
+      <p id="summary" aria-live="polite"></p>
+    </div>
+    <label class="opt"><input type="checkbox" id="auto-render"> 올리면 기본 설정으로 바로 저장</label>
+  </div>
+  <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" multiple hidden>
+  <div class="grid" id="grid">
+    <button class="drop" id="drop" type="button">
+      <strong>사진 추가</strong>
+      <span>눌러서 고르거나<br>여기로 끌어다 놓기</span>
+    </button>
+  </div>
+  <p class="empty" id="empty" hidden>아직 사진이 없어요. 사진을 추가하면 액자가 한 장씩 돌려서 보여줘요.</p>
+</main>
+<dialog id="confirm"><p id="confirm-text"></p>
+  <div class="row"><button class="btn" type="button" id="confirm-no">취소</button><button class="btn danger" type="button" id="confirm-yes">삭제</button></div>
+</dialog>
+{% endblock %}
+{% block scripts %}<script src="/static/js/gallery.js"></script>{% endblock %}

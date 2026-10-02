@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}액자 · 스마트 프레임{% endblock %}
+{% block main %}
+<main class="wrap">
+  <div class="pagehead"><h1>액자</h1></div>
+  <div class="stack" id="device-root" data-frame-url="{{ frame_url }}">
+    <p class="empty" id="loading">불러오는 중…</p>
+
+    <form class="section" id="create-form" hidden>
+      <h2>액자 등록</h2>
+      <p class="hint">등록하면 액자가 서버에 접속할 때 쓰는 토큰을 한 번만 보여줘요.</p>
+      <label class="field">액자 이름<input type="text" id="new-name" maxlength="100" placeholder="예: 거실 액자" required></label>
+      <div><button class="btn primary" type="submit">등록</button></div>
+    </form>
+
+    <div id="token-box" class="reveal" hidden>
+      <strong>토큰은 지금만 볼 수 있어요</strong>
+      <span class="code" id="token-value"></span>
+      <div><button class="btn small" id="copy-token" type="button">복사</button></div>
+    </div>
+
+    <div class="stack" id="device-view" hidden>
+      <section class="section">
+        <h2 id="device-name"></h2>
+        <dl class="facts" id="facts"></dl>
+      </section>
+
+      <section class="section">
+        <h2>사진 바꾸는 시각</h2>
+        <p class="hint">액자가 다음에 깨어날 시각을 서버가 알려줘요. 액자 쪽 설정이 우선이면 무시될 수 있어요.</p>
+        <div class="times" id="times"></div>
+        <div><button class="btn primary" id="save-times" type="button">시각 저장</button></div>
+      </section>
+
+      <section class="section">
+        <h2>설치 확인</h2>
+        <label class="switch"><input type="checkbox" id="test-pattern"> 사진 대신 6색 줄무늬 보내기</label>
+        <p class="hint">처음 연결할 때 색과 방향이 맞는지 확인하는 용도예요. 확인한 뒤에는 꺼 주세요.</p>
+      </section>
+
+      <section class="section">
+        <h2>접속 정보</h2>
+        <p>액자 펌웨어에 넣을 주소</p>
+        <code id="frame-url"></code>
+        <p class="hint">NAS의 집 안 IP로 접속해요. 토큰은 <code>Authorization: Bearer 토큰</code> 헤더로 보내요.</p>
+        <div><button class="btn danger small" id="reissue" type="button">토큰 다시 만들기</button></div>
+      </section>
+    </div>
+  </div>
+</main>
+<dialog id="confirm"><p id="confirm-text"></p>
+  <div class="row"><button class="btn" type="button" id="confirm-no">취소</button><button class="btn danger" type="button" id="confirm-yes">다시 만들기</button></div>
+</dialog>
+{% endblock %}
+{% block scripts %}<script src="/static/js/device.js"></script>{% endblock %}

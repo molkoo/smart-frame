@@ -1,0 +1,33 @@
+"""GDEP073E01 (Spectra 6) 팔레트. 인덱스는 이 파일 안의 순서(0~5), 코드는 패널에 보내는 니블 값."""
+
+import numpy as np
+
+# (이름, 패널 색상 코드, RGB)
+# - 코드: M1 하드웨어 검증 전까지 가정값 (TRD §2.1, O1)
+# - RGB: E Ink Spectra 6 근사 실측값. 순수 RGB(255,0,0 등)보다 실제 패널 색에 가깝다.
+#   패널을 직접 측정하면 DITHER_PALETTE 환경변수로 교체 (TRD O3)
+COLORS: list[tuple[str, int, tuple[int, int, int]]] = [
+    ("black", 0x0, (25, 30, 33)),
+    ("white", 0x1, (232, 232, 232)),
+    ("yellow", 0x2, (239, 222, 68)),
+    ("red", 0x3, (178, 19, 24)),
+    ("blue", 0x5, (33, 87, 186)),
+    ("green", 0x6, (18, 95, 32)),
+]
+
+NAMES = [c[0] for c in COLORS]
+CODES = [c[1] for c in COLORS]
+DEFAULT_RGB = [c[2] for c in COLORS]
+
+# 인덱스 → 패널 코드 변환표
+CODE_LUT = np.array(CODES, dtype=np.uint8)
+
+
+def parse_palette(spec: str) -> list[tuple[int, int, int]]:
+    """'r,g,b;r,g,b;...' 형식(.env)을 RGB 목록으로. 비어 있으면 기본값."""
+    if not spec.strip():
+        return list(DEFAULT_RGB)
+    rgb = [tuple(int(v) for v in item.split(",")) for item in spec.split(";")]
+    if len(rgb) != len(COLORS) or any(len(c) != 3 for c in rgb):
+        raise ValueError(f"palette must have {len(COLORS)} r,g,b entries")
+    return rgb

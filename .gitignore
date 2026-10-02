@@ -1,0 +1,12 @@
+.venv/
+.env
+__pycache__/
+*.pyc
+data/
+.pytest_cache/
+
+# NAS 로 옮길 .env (비밀 값 포함)
+.env.nas
+
+# 개인 사진으로 만든 확인용 결과물
+samples/

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}로그인 · 스마트 프레임{% endblock %}
+{% block body %}
+<main class="login">
+  <form id="login-form">
+    <div class="brand"><span class="inks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>스마트 프레임</div>
+    <label class="field">관리자 비밀번호
+      <input type="password" name="password" autocomplete="current-password" required autofocus>
+    </label>
+    <p class="error" id="login-error" role="alert"></p>
+    <button class="btn primary" type="submit">로그인</button>
+  </form>
+</main>
+{% endblock %}
+{% block scripts %}<script src="/static/js/login.js"></script>{% endblock %}

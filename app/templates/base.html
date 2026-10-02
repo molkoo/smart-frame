@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}스마트 프레임{% endblock %}</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 3 2'%3E%3Cpath fill='%231b1d20' d='M0 0h1v1H0z'/%3E%3Cpath fill='%23e6e7e4' d='M1 0h1v1H1z'/%3E%3Cpath fill='%23efde44' d='M2 0h1v1H2z'/%3E%3Cpath fill='%23b21318' d='M0 1h1v1H0z'/%3E%3Cpath fill='%232157ba' d='M1 1h1v1H1z'/%3E%3Cpath fill='%23126020' d='M2 1h1v1H2z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/css/app.css">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  {% block body %}
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand" href="/"><span class="inks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="brand-text">스마트 프레임</span></a>
+      <nav class="nav" aria-label="주 메뉴">
+        <a href="/" {% if active == "photos" %}aria-current="page"{% endif %}>사진</a>
+        <a href="/device" {% if active == "device" %}aria-current="page"{% endif %}>액자</a>
+      </nav>
+      <span class="spacer"></span>
+      <button class="btn quiet small" id="logout" type="button">로그아웃</button>
+    </div>
+  </header>
+  {% block main %}{% endblock %}
+  {% endblock %}
+  <script src="/static/js/app.js"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

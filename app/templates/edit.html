@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}사진 편집 · 스마트 프레임{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/vendor/cropper.min.css">{% endblock %}
+{% block main %}
+<main class="wrap" id="editor-root" data-photo-id="{{ photo_id }}">
+  <div class="pagehead">
+    <div>
+      <h1>사진 편집</h1>
+      <p id="filename"></p>
+    </div>
+  </div>
+  <div class="editor">
+    <section class="pane">
+      <h2>표시할 부분</h2>
+      <p class="note">네모를 끌어서 액자에 나올 영역을 고르세요.</p>
+      <div class="cropbox"><img id="crop-img" alt="원본 사진" hidden></div>
+    </section>
+    <section class="pane">
+      <h2>액자에 나오는 모습</h2>
+      <p class="note">패널의 6색으로 바꾼 결과예요. 설정을 바꾸면 바로 갱신돼요.</p>
+      <div class="frame" id="frame"><img id="result-img" alt="6색 변환 미리보기" width="480" height="800"></div>
+    </section>
+    <section class="controls">
+      <div class="sliders" id="sliders"></div>
+      <label class="field" style="max-width:320px">디더링 방식
+        <select id="dither">
+          <option value="floyd_steinberg">오차 확산 (부드럽게)</option>
+          <option value="none">단순 변환 (가장 가까운 색)</option>
+        </select>
+      </label>
+      <div><button class="btn small" id="reset" type="button">기본값으로 되돌리기</button></div>
+    </section>
+  </div>
+</main>
+<div class="savebar"><div class="wrap">
+  <button class="btn primary" id="save" type="button" disabled>저장</button>
+  <a class="btn" href="/" style="text-decoration:none">취소</a>
+  <span class="hint" id="save-hint"></span>
+</div></div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/vendor/cropper.min.js"></script>
+<script src="/static/js/edit.js"></script>
+{% endblock %}
