@@ -3,7 +3,8 @@
 import numpy as np
 
 # (이름, 패널 색상 코드, RGB)
-# - 코드: M1 하드웨어 검증 전까지 가정값 (TRD §2.1, O1)
+# - 코드: GooDisplay 공식 ESP32 샘플(Display_EPD_W21.h 의 4비트 정의, Color_get())과 일치. 실물 패널 검증은 아직 (TRD §2.1, O1).
+#   0x4 는 공식 샘플에 없다 (서드파티 드라이버의 Orange=0x04 는 7색 변형용이고 Spectra 6 은 주황을 쓰지 않는다). 0x7(Clean)도 보내지 않는다
 # - RGB: E Ink Spectra 6 근사 실측값. 순수 RGB(255,0,0 등)보다 실제 패널 색에 가깝다.
 #   패널을 직접 측정하면 DITHER_PALETTE 환경변수로 교체 (TRD O3)
 COLORS: list[tuple[str, int, tuple[int, int, int]]] = [

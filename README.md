@@ -132,4 +132,5 @@ Dockerfile, docker-compose.yml   NAS 배포용
 ## 문서
 
 - [docs/TRD.md](docs/TRD.md) — 요구사항, 설계, API 명세, 보안, 배포, 테스트, 리스크, 미결 사항
+- [docs/esp32 개발 참고사항.md](<docs/esp32 개발 참고사항.md>) — ESP32 펌웨어 개발용: URL, 요청·응답 규격, 데이터 포맷, 시간·슬립, 오류 처리, 테스트 방법
 - [CLAUDE.md](CLAUDE.md) — 이 저장소에서 Claude Code로 작업할 때의 안내
