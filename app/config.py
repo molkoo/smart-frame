@@ -17,9 +17,10 @@ class Settings(BaseSettings):
     session_secret: str = "change-me"
     admin_password_hash: str = ""  # python -m app.cli hash-password
     session_max_age_days: int = 30
-    # 로그인 쿠키의 Secure 속성. 비우면 운영(ENV 가 development 가 아님)에서 켜진다.
-    # Secure 쿠키는 HTTP 로 접속하면 브라우저가 저장·전송하지 않아 로그인이 풀린다.
-    # NAS 의 LAN 주소(http://IP:8800)로 직접 관리하려면 false (비밀번호가 평문으로 오간다는 점을 감수)
+    # 로그인 쿠키의 Secure 속성.
+    #   비움(기본): 요청별로 정한다 — HTTPS 로 들어온 요청(NPM, X-Forwarded-Proto: https)에만 Secure.
+    #               그래서 외부 HTTPS 와 내부망 http://IP:8800 직접 접속에서 모두 로그인이 된다.
+    #   true: 항상 Secure (HTTP 접속에서는 로그인이 풀린다)   /   false: 항상 끔 (HTTPS 에서도 Secure 없음, 비권장)
     session_cookie_secure: bool | None = None
 
     @field_validator("session_cookie_secure", mode="before")

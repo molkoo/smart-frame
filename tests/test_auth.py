@@ -34,20 +34,6 @@ def test_login_disabled_without_hash(client, monkeypatch):
     assert client.post("/api/v1/auth/login", json={"password": "x"}).status_code == 503
 
 
-def test_session_cookie_secure_follows_env_and_override():
-    from app.config import Settings
-
-    def secure(**kw):
-        s = Settings(_env_file=None, **kw)
-        dev = s.env == "development"
-        return s.session_cookie_secure if s.session_cookie_secure is not None else not dev
-
-    assert secure(env="development") is False
-    assert secure(env="production") is True  # 운영 기본: HTTP 로 접속하면 로그인 쿠키가 저장되지 않는다
-    assert secure(env="production", session_cookie_secure=False) is False  # LAN HTTP 관리용 예외
-    assert secure(env="development", session_cookie_secure=True) is True
-
-
 def test_env_example_is_loadable():
     """README 대로 `.env.example` 을 복사해 쓰면 앱이 시작돼야 한다 (빈 값 줄이 설정 파싱을 깨뜨린 적이 있다)."""
     from pathlib import Path

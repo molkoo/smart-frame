@@ -2,12 +2,12 @@
 
 | 항목 | 내용 |
 |---|---|
-| 문서 버전 | v1.1 |
+| 문서 버전 | v1.2 |
 | 작성일 | 2026-10-02 |
 | 범위 | FastAPI 백엔드 + 웹 관리 페이지 (사진 업로드·관리, 서버 디더링, 디바이스용 이미지 URL). **ESP32-S3 펌웨어는 별도 프로젝트**이며 이 문서는 서버가 제공하는 HTTP 계약(§7)까지만 다룬다 |
 | 상태 | **M1~M4 구현 완료** (이미지 처리, DB·인증, 사진/디바이스 API, 웹 UI, 디바이스 응답). **M5(NAS 배포)는 앱 컨테이너(Dockerfile·compose·프록시 대응 코드)를 개발 PC의 Docker에서 빌드·실행 검증까지 완료**, NAS 실배포와 NPM·인증서 설정은 아직. 패널 실물 검증은 아직 안 함 (§12 O1·O2) |
 
-> 이 문서는 v0.3에서 현재 구현에 맞춰 여덟 차례(v0.4 구현 반영, v0.5 NPM 전제, v0.6 NAS 기종·Docker 검증, v0.7 호스트 포트 설정, v0.8 NPM 네트워크 연결, v0.9 NAS용 compose 단일화·포트 8800 고정, v1.0 기존 compose 형식 적용·메모리 실측, v1.1 로그인 쿠키 Secure 설정) 갱신했다. 요구사항 표에서 **"(미구현)"** 표시가 없는 항목은 구현되어 있다. 바뀐 내용은 부록 A에 정리했다.
+> 이 문서는 v0.3에서 현재 구현에 맞춰 아홉 차례(v0.4 구현 반영, v0.5 NPM 전제, v0.6 NAS 기종·Docker 검증, v0.7 호스트 포트 설정, v0.8 NPM 네트워크 연결, v0.9 NAS용 compose 단일화·포트 8800 고정, v1.0 기존 compose 형식 적용·메모리 실측, v1.1 로그인 쿠키 Secure 설정, v1.2 쿠키 Secure 요청별 자동 결정) 갱신했다. 요구사항 표에서 **"(미구현)"** 표시가 없는 항목은 구현되어 있다. 바뀐 내용은 부록 A에 정리했다.
 
 ---
 
@@ -195,6 +195,7 @@ smart_frame/
 │  ├─ schemas.py           # Pydantic 요청/응답 (RenderIn 의 값 범위가 편집 슬라이더와 일치해야 함)
 │  ├─ errors.py            # ApiError → {"error": {code, message}}
 │  ├─ security.py          # 비밀번호, 로그인 제한, 세션/Origin 검사, 디바이스 토큰
+│  ├─ session.py           # 요청별 Secure 쿠키 세션 미들웨어
 │  ├─ cli.py               # hash-password, create-device
 │  ├─ routers/
 │  │  ├─ auth.py           # /api/v1/auth/*
@@ -493,11 +494,15 @@ sleep = max((target - now) + WAKE_MARGIN_SEC(기본 60), MIN_SLEEP_SEC(기본 60
 
 ### 6.2 관리자 인증
 - 비밀번호는 argon2 해시를 `.env`의 `ADMIN_PASSWORD_HASH`에 저장한다. 해시는 `python -m app.cli hash-password`로 만들고, 값에 `$`가 들어 있으므로 `.env`에서 **작은따옴표로 감싼다**. 비어 있으면 로그인이 `503`으로 막힌다.
-- 세션 쿠키: 서명, `HttpOnly`, `SameSite=Lax`, 만료 30일. `Secure`는 기본적으로 `ENV`가 `development`가 아닐 때 켜지고, `SESSION_COOKIE_SECURE`로 직접 정할 수 있다.
-  - 운영 기본값에서는 `Secure` 쿠키이므로 **HTTP로 접속하면 브라우저가 쿠키를 저장하지 않아** 로그인에 성공해도 다시 로그인 화면으로 돌아온다 (NAS에서 `http://<NAS IP>:8800`으로 관리 화면에 들어갔을 때 실제로 겪은 증상). HTTPS(NPM 도메인)로 접속하는 것이 정상 사용법이다.
-  - LAN의 HTTP 주소로 직접 관리하고 싶으면 `SESSION_COOKIE_SECURE=false`로 끈다. 이 경우 비밀번호와 세션 쿠키가 평문으로 오가므로 신뢰하는 LAN에서만 쓴다.
-  - `localhost`·`127.0.0.1`은 Chrome/Edge가 보안 출처로 취급해 HTTP에서도 `Secure` 쿠키를 저장하므로, 개발 PC에서는 이 증상이 재현되지 않는다. 같은 PC에서도 LAN IP로 접속하면 재현된다.
-  - 로그인 화면은 로그인 직후 `/api/v1/auth/me`로 쿠키가 실제 저장됐는지 확인하고, 안 됐으면 원인(HTTP 접속·쿠키 차단)을 안내한다.
+- 세션 쿠키: 서명, `HttpOnly`, `SameSite=Lax`, 만료 30일. **`Secure`는 요청별로 정한다** (`app/session.py`, `SESSION_COOKIE_SECURE`가 비어 있을 때의 기본 동작).
+  - NPM을 거친 HTTPS 요청(`X-Forwarded-Proto: https`)에는 `Secure`를 붙이고, 내부망에서 `http://<NAS IP>:8800`으로 직접 들어온 요청에는 붙이지 않는다. 그래서 외부(HTTPS)와 내부망(HTTP) 양쪽에서 로그인이 된다.
+  - `Secure` 쿠키는 HTTP에서는 브라우저가 저장하지 않는다. 예전에는 운영 모드에서 항상 `Secure`라서 NAS의 HTTP 주소로 로그인하면 성공해도 다시 로그인 화면으로 돌아왔다. 이를 이 방식으로 해결했다.
+  - 구현: 같은 키·만료로 설정한 Starlette `SessionMiddleware`를 Secure 있음/없음 두 개 두고 요청에 따라 고른다. 서명 방식이 같아서 어느 쪽이 발급한 쿠키든 읽을 수 있다 (두 경로를 섞어 써도 로그인이 유지된다).
+  - HTTPS 판정은 프록시 신뢰 설정(`FORWARDED_ALLOW_IPS`)과 무관하게 `X-Forwarded-Proto` 헤더를 직접 본다. 이 값은 자기 쿠키의 속성만 정하므로 위조해도 보안상 영향이 없다. NPM은 이 헤더를 기본으로 붙인다.
+  - `SESSION_COOKIE_SECURE=true`면 항상 `Secure`(HTTP 로그인 불가), `false`면 항상 끈다(HTTPS에서도 `Secure`가 없어 비권장).
+  - **내부망 HTTP 접속에서는 비밀번호와 세션 쿠키가 평문으로 오간다.** 8800 포트는 공유기에서 포워딩하지 않으므로 같은 LAN 안에서만 노출되지만, 신뢰하지 않는 기기가 LAN에 있다면 외부 도메인(HTTPS)으로만 관리하는 편이 안전하다.
+  - `localhost`·`127.0.0.1`은 Chrome/Edge가 보안 출처로 취급해 HTTP에서도 `Secure` 쿠키를 저장한다. 개발 PC에서 이 문제가 재현되지 않던 이유다.
+  - 로그인 화면은 로그인 직후 `/api/v1/auth/me`로 쿠키가 실제 저장됐는지 확인하고, 안 됐으면 원인(쿠키 강제·쿠키 차단)을 안내한다.
 - CSRF: 상태 변경 요청(POST/PUT/PATCH/DELETE)에 `Origin` 또는 `Referer`가 있으면 그 **호스트 이름**이 요청의 `Host` 헤더 또는 `PUBLIC_BASE_URL`의 호스트와 같아야 한다. 다르면 `403 BAD_ORIGIN`. 로그인·로그아웃 요청에도 적용된다.
   - **포트는 비교하지 않는다.** nginx는 `Host`에서 포트를 빼는데 브라우저의 `Origin`에는 비표준 외부 포트(예: `:8443`)가 붙으므로, 포트까지 비교하면 정상 요청이 모두 403이 된다. 호스트 이름이 다르면(하위 도메인·접미사 속임수 포함) 포트가 같아도 거부한다.
 - 로그인 제한: IP당 5회 실패 → 15분 잠금 (메모리 카운터, 잠금 중에는 올바른 비밀번호도 거부, `Retry-After` 반환). 실패 응답에 0.5초 지연 (`LOGIN_FAIL_DELAY_SEC`).
@@ -623,7 +628,7 @@ LOGIN_FAIL_DELAY_SEC=0.5
 
 DEVICE_LAN_ONLY=true           # 프록시(X-Forwarded-For)를 거친 디바이스 API 요청은 404
 
-SESSION_COOKIE_SECURE=         # 비우면 운영에서 true. LAN 의 HTTP 로 관리하려면 false (§6.2)
+SESSION_COOKIE_SECURE=         # 비움(기본)=요청별 자동(HTTPS 요청에만 Secure). true=항상, false=항상 끔 (§6.2)
 
 ROTATION=90                    # 90 또는 270. 바꾸면 저장된 사진을 모두 다시 렌더해야 한다
 DITHER_PALETTE=                # 'r,g,b;r,g,b;…' 6개. 비우면 근사 실측 팔레트(§2.1)
@@ -658,7 +663,7 @@ WORK_MAX_EDGE=2000
 
 ## 9. 테스트
 
-75건 (`.venv\Scripts\python.exe -m pytest -q`). 랜덤 선택이 있는 테스트는 반복 실행해도 안정적인지 확인했다.
+85건 (`.venv\Scripts\python.exe -m pytest -q`). 랜덤 선택이 있는 테스트는 반복 실행해도 안정적인지 확인했다.
 
 | 구분 | 항목 |
 |---|---|
@@ -668,7 +673,8 @@ WORK_MAX_EDGE=2000
 | API — device | 토큰 오류 401 · 204 · 200 헤더·본문 일치 · 304(따옴표/`W/` 변형 포함) · 재시도 가드 후 순환 · 숨김·삭제 사진 건너뜀 · 재편집 시 새 ETag · 테스트 패턴과 304 · 텔레메트리 기록 · 렌더 파일 누락 500 · 프록시 경유(`X-Forwarded-For`) 요청 404와 `DEVICE_LAN_ONLY` 해제 |
 | API — admin | 미로그인 차단 · 로그인 제한 429 · 로그인 비활성 503 · Origin 검증(외부 포트 차이 허용, 호스트 위조 거부, `PUBLIC_BASE_URL` 호스트 허용) · 업로드 검증(413/415, 일괄 실패 시 아무것도 생성 안 함) · HEIC 방향·MPO · preview/render · 크롭 검증 · 삭제 시 파일 제거 · 목록 필터/페이지 |
 | 페이지 | 비로그인 리다이렉트 · 로그인 후 렌더 · 정적 파일 제공 · 액자 화면의 디바이스 주소(`LAN_BASE_URL`) |
-| 설정 | `.env.example`을 그대로 복사해도 앱 설정이 읽힘(빈 값 줄 포함) · `SESSION_COOKIE_SECURE` 빈 값·불리언 해석 · 쿠키 `Secure` 기본값(개발/운영/직접 지정) |
+| 설정 | `.env.example`을 그대로 복사해도 앱 설정이 읽힘(빈 값 줄 포함) · `SESSION_COOKIE_SECURE` 빈 값·불리언 해석 |
+| 세션 쿠키 | HTTP 로그인엔 `Secure` 없음 · `X-Forwarded-Proto: https`(여러 값 포함)엔 있음 · 서로 발급한 쿠키를 교차해서 읽음, 위조 쿠키 거부 · 로그아웃 쿠키도 같은 규칙 · true/false/자동 모드 · 헤더 위조는 무해 |
 | UI (수동, Playwright+Edge) | 로그인→업로드→편집→저장→액자 등록 흐름, 데스크톱/모바일 레이아웃, 미리보기 비율(1.67) 확인 |
 | 하드웨어 (펌웨어 프로젝트와 함께, **미실시**) | ① 컬러바로 색상 코드·니블 순서·회전 방향 확인 ② 실제 사진으로 보정 기본값 튜닝 |
 
@@ -722,7 +728,7 @@ WORK_MAX_EDGE=2000
 
 ---
 
-## 부록 A. v0.3 → v1.1 변경 사항 (설계와 구현이 달라진 곳)
+## 부록 A. v0.3 → v1.2 변경 사항 (설계와 구현이 달라진 곳)
 
 | 항목 | v0.3 문서 | 현재 구현 |
 |---|---|---|
@@ -748,9 +754,9 @@ WORK_MAX_EDGE=2000
 | compose 형식 | 소스 빌드(`build: .`)·외부 NPM 네트워크 | 사용자의 기존 compose 형식: Docker Hub 이미지, 절대 경로, 자체 `app-network`, healthcheck·logging·메모리 제한 |
 | NPM 연결 | 같은 도커 네트워크로 컨테이너 이름 접속 | NAS 호스트 포트 `<NAS IP>:8800`으로 접속 (네트워크 공유 안 함) |
 | 컨테이너 사용자 | 비루트(uid:gid 지정) | root (기존 compose들과 같음) |
-| 로그인 쿠키 | 운영에서 항상 `Secure` | 기본은 같지만 `SESSION_COOKIE_SECURE`로 끌 수 있고, 로그인 화면이 쿠키 미저장 원인을 안내 |
+| 로그인 쿠키 | 운영에서 항상 `Secure` | **요청별로 정함**: HTTPS(프록시)에는 `Secure`, 내부망 HTTP 직접 접속에는 없음. `SESSION_COOKIE_SECURE`로 강제 가능 |
 | 메모리 | 제한 없음 | 1G 제한, 실측 기반. 업로드 시 JPEG 축소 디코딩 추가 |
 | 포트 | 8000 | NAS에서는 **8800 고정** (컨테이너 안·밖 동일). 개발 PC의 `fastapi dev`는 그대로 8000 |
 | 서버 장비 | Synology 등 일반 NAS | UGREEN DXP2800 (Intel N100, x86-64). arm64 대응 불필요 |
 | 배포 파일 | `deploy/` 아래 compose·Caddyfile·Dockerfile | 루트의 `Dockerfile`·`docker-compose.yml`·`.dockerignore` (Caddyfile 없음) |
-| 테스트 | — | 75건. 단위 테스트에서 "핀 우선" 항목 삭제 |
+| 테스트 | — | 85건. 단위 테스트에서 "핀 우선" 항목 삭제 |

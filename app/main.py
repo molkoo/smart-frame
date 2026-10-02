@@ -4,13 +4,13 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
-from starlette.middleware.sessions import SessionMiddleware
 
 from .config import get_settings
 from .db import init_db
 from .errors import ApiError, api_error_handler
 from .routers import auth, device, devices, pages, photos
 from .services import storage
+from .session import AutoSecureSessionMiddleware
 
 settings = get_settings()
 
@@ -35,11 +35,11 @@ app = FastAPI(
 
 app.add_exception_handler(ApiError, api_error_handler)
 app.add_middleware(
-    SessionMiddleware,
+    AutoSecureSessionMiddleware,
+    secure=settings.session_cookie_secure,  # None(기본): HTTPS 로 들어온 요청에만 Secure
     secret_key=settings.session_secret,
     max_age=settings.session_max_age_days * 86400,
     same_site="lax",
-    https_only=settings.session_cookie_secure if settings.session_cookie_secure is not None else not dev,
 )
 
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")

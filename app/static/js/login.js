@@ -3,8 +3,8 @@
 /** 로그인에는 성공했는데 쿠키가 저장되지 않은 경우의 원인을 알려준다. */
 function cookieHint() {
   if (location.protocol === "http:") {
-    return "로그인은 됐지만 브라우저가 로그인 쿠키를 저장하지 않았어요. HTTP 주소로 접속하면 보안 쿠키(Secure)가 저장되지 않아요. "
-      + "HTTPS 주소(NPM 도메인)로 접속하거나, 서버 설정 SESSION_COOKIE_SECURE=false 로 바꿔 주세요.";
+    return "로그인은 됐지만 브라우저가 로그인 쿠키를 저장하지 않았어요. HTTP 로 접속했는데 서버가 보안 쿠키(Secure)를 강제하고 있을 수 있어요. "
+      + "서버 설정 SESSION_COOKIE_SECURE 를 비우거나, HTTPS 주소(NPM 도메인)로 접속해 주세요.";
   }
   return "로그인은 됐지만 브라우저가 로그인 쿠키를 저장하지 않았어요. 브라우저의 쿠키 차단 설정을 확인해 주세요.";
 }
