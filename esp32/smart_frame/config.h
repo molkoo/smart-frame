@@ -1,0 +1,38 @@
+// 핀과 옵션 설정. Wi-Fi, 서버 주소, 토큰은 여기 없습니다 (비밀 값 없음, 커밋해도 됨).
+// 설정 모드의 웹 페이지에서 입력해 NVS 에 저장합니다.
+#pragma once
+
+#define FW_VERSION     "1.0.0"
+#define WIFI_TIMEOUT_MS 15000
+
+// ---- 설정 모드 (웹 페이지로 Wi-Fi/서버/토큰 입력) ----
+// 진입 조건: 저장된 설정이 없을 때, 또는 전원/리셋 직후 SETUP_BUTTON_WINDOW_MS 안에 버튼을 눌렀을 때
+// (타이머로 깨어난 경우는 버튼을 확인하지 않는다). BOOT 버튼(GPIO0)은 리셋 중에 누르고 있으면
+// 다운로드 모드가 되므로, 리셋한 뒤 로그가 나오는 3초 안에 누른다.
+#define SETUP_AP_SSID        "SmartFrame-Setup"
+#define SETUP_AP_PASSWORD    "smartframe"   // 8자 이상이면 WPA2, 아니면 열린 AP
+#define SETUP_BUTTON_PIN     0
+#define SETUP_BUTTON_WINDOW_MS 3000
+#define SETUP_TIMEOUT_SEC    300            // 입력이 없으면 설정 모드를 끝낸다
+
+// ---- 패널 핀 (N16R8: GPIO 26~37 은 플래시/옥타 PSRAM 이 쓰므로 피한다) ----
+#define PIN_EPD_SCK    12
+#define PIN_EPD_MOSI   11
+#define PIN_EPD_CS     10
+#define PIN_EPD_DC      9
+#define PIN_EPD_RST     8
+#define PIN_EPD_BUSY    7
+
+// 1: 공식 샘플이 사진 표시에 쓰는 고속 초기화, 0: 일반 초기화 (실물에서 비교, 참고사항 §12-10)
+#define EPD_USE_FAST_INIT 1
+
+// ---- 배터리 (BATTERY_ADC_PIN -1 이면 측정/헤더 전송 안 함) ----
+#define BATTERY_ADC_PIN     -1
+#define BATTERY_DIVIDER     2.0f   // 분압비: 배터리 전압 = ADC 전압 * 이 값
+#define BATTERY_LOW_MV      3300   // 이 값 미만이면 패널 갱신 없이 바로 잔다
+
+// ---- 대기 시간 (초) ----
+#define DEFAULT_SLEEP_SEC   (6 * 3600)   // 서버 값이 없거나 이상할 때
+#define FAIL_SLEEP_BASE_SEC (30 * 60)    // 접속 실패 시 시작 값, 연속 실패마다 2배
+#define FAIL_SLEEP_MAX_SEC  (6 * 3600)
+#define CONFIG_ERROR_SLEEP_SEC (6 * 3600) // 401/404 (재시도해도 소용없음)
