@@ -38,7 +38,7 @@ def test_invalid_args():
 def test_solid_color_maps_to_single_index():
     for i, rgb in enumerate(palette.DEFAULT_RGB):
         img = Image.new("RGB", (300, 500), rgb)
-        idx = imaging.render_indices(img, imaging.RenderParams(contrast=1.0, saturation=1.0))
+        idx = imaging.render_indices(img, imaging.RenderParams(brightness=1.0, contrast=1.0, saturation=1.0, gamma=1.0))
         assert idx.shape == (imaging.LOGICAL_H, imaging.LOGICAL_W)
         assert set(np.unique(idx).tolist()) == {i}
 

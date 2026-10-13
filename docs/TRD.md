@@ -283,12 +283,12 @@ smart_frame/
 
 | 파라미터 | 범위 | 기본 | 화면 이름 |
 |---|---|---|---|
-| brightness | 0.5 ~ 1.5 | 1.0 | 밝기 |
+| brightness | 0.5 ~ 1.5 | 1.1 | 밝기 |
 | contrast | 0.5 ~ 2.0 | 1.05 | 대비 |
 | saturation | 0.0 ~ 2.5 | 1.1 | 채도 |
-| gamma | 0.5 ~ 2.0 | 1.0 | 감마 |
-| clarity | 0 ~ 200 | 60 | 입체감 |
-| sharpen | 0 ~ 300 | 150 | 선명도 |
+| gamma | 0.5 ~ 2.0 | 1.3 | 감마 |
+| clarity | 0 ~ 200 | 30 | 입체감 |
+| sharpen | 0 ~ 300 | 70 | 선명도 |
 | dither | `floyd_steinberg` / `none` | `floyd_steinberg` | 디더링 방식 |
 
 > 기본값은 샘플 사진 한 장으로 정한 임시값이다. 실제 패널에서 보며 조정한다 (O3).
@@ -402,8 +402,8 @@ preview/render 요청 본문 (모든 필드 선택, 생략하면 기본값. `cro
 ```json
 {
   "crop": {"x": 0.12, "y": 0.0, "w": 0.6, "h": 1.0},
-  "brightness": 1.0, "contrast": 1.05, "saturation": 1.1, "gamma": 1.0,
-  "clarity": 60, "sharpen": 150,
+  "brightness": 1.1, "contrast": 1.05, "saturation": 1.1, "gamma": 1.3,
+  "clarity": 30, "sharpen": 70,
   "dither": "floyd_steinberg"
 }
 ```

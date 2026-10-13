@@ -9,12 +9,12 @@ const saveBtn = $("#save");
 
 // 서버 RenderIn 기본값/범위와 같아야 한다 (app/schemas.py)
 const SLIDERS = [
-  { key: "brightness", label: "밝기", min: 0.5, max: 1.5, step: 0.05, def: 1.0 },
+  { key: "brightness", label: "밝기", min: 0.5, max: 1.5, step: 0.05, def: 1.1 },
   { key: "contrast", label: "대비", min: 0.5, max: 2.0, step: 0.05, def: 1.05 },
   { key: "saturation", label: "채도", min: 0, max: 2.5, step: 0.05, def: 1.1 },
-  { key: "gamma", label: "감마", min: 0.5, max: 2.0, step: 0.05, def: 1.0 },
-  { key: "clarity", label: "입체감", min: 0, max: 200, step: 5, def: 60 },
-  { key: "sharpen", label: "선명도", min: 0, max: 300, step: 10, def: 150 },
+  { key: "gamma", label: "감마", min: 0.5, max: 2.0, step: 0.05, def: 1.3 },
+  { key: "clarity", label: "입체감", min: 0, max: 200, step: 5, def: 30 },
+  { key: "sharpen", label: "선명도", min: 0, max: 300, step: 10, def: 70 },
 ];
 
 let cropper = null;

@@ -36,12 +36,12 @@ class Crop:
 @dataclass
 class RenderParams:
     crop: Crop | None = None
-    brightness: float = 1.0
+    brightness: float = 1.1
     contrast: float = 1.05
     saturation: float = 1.1
-    gamma: float = 1.0
-    clarity: float = 60.0  # 국소 대비(%). 0이면 끔
-    sharpen: float = 150.0  # 윤곽 선명화(%). 0이면 끔
+    gamma: float = 1.3
+    clarity: float = 30.0  # 국소 대비(%). 0이면 끔
+    sharpen: float = 70.0  # 윤곽 선명화(%). 0이면 끔
     dither: str = DITHER_FS
 
 

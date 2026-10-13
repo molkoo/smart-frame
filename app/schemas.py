@@ -20,12 +20,12 @@ class RenderIn(BaseModel):
     """미리보기/최종 렌더 공통 요청. 값 범위는 TRD §5.3."""
 
     crop: CropIn | None = None  # 없으면 중앙 3:5 크롭
-    brightness: float = Field(1.0, ge=0.5, le=1.5)
+    brightness: float = Field(1.1, ge=0.5, le=1.5)
     contrast: float = Field(1.05, ge=0.5, le=2.0)
     saturation: float = Field(1.1, ge=0.0, le=2.5)
-    gamma: float = Field(1.0, ge=0.5, le=2.0)
-    clarity: float = Field(60.0, ge=0, le=200)
-    sharpen: float = Field(150.0, ge=0, le=300)
+    gamma: float = Field(1.3, ge=0.5, le=2.0)
+    clarity: float = Field(30.0, ge=0, le=200)
+    sharpen: float = Field(70.0, ge=0, le=300)
     dither: Literal["floyd_steinberg", "none"] = "floyd_steinberg"
 
 
