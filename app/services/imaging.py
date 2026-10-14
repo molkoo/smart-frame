@@ -13,8 +13,13 @@ LOGICAL_W, LOGICAL_H = 480, 800  # 세로 거치 기준
 NATIVE_W, NATIVE_H = 800, 480  # 패널 네이티브
 FRAME_BYTES = NATIVE_W * NATIVE_H // 2  # 192,000
 
-DITHER_FS = "floyd_steinberg"
+DITHER_RGB_FS = "rgb_fs"  # 기본. 순수 RGB 6색 + 표준 Floyd–Steinberg (샘플 결과 이미지를 분석해 맞춘 방식)
+DITHER_FS = "floyd_steinberg"  # 기존 Lab 공간의 부드러운 오차 확산 (실측 근사 팔레트)
 DITHER_NONE = "none"
+# rgb_fs 입력에서 이 값 미만의 채널은 0 으로 본다. 어두운 빨강의 초록처럼 0 에 가까운 양수 채널은 검정/빨강을
+# 고를 때마다 오차가 쌓여 흰색·노랑·초록 점으로 터지는데, 샘플 결과 이미지에는 그런 점이 없다.
+# 샘플 한 장에서 점이 2.7% → 0.6% 로 줄고 파란 점(7.9%)은 유지되는 값으로 정했다 (10~16 에서 비슷).
+RGB_FS_DEADZONE = 12
 LAB_LO = np.array([0, -128, -128], np.float32)
 LAB_HI = np.array([100, 127, 127], np.float32)
 # 샘플 사진 5종 비교에서 고른 기본값. 1.0/1.0 은 순수 Floyd–Steinberg(색 점 노이즈 많음)
@@ -37,12 +42,12 @@ class Crop:
 class RenderParams:
     crop: Crop | None = None
     brightness: float = 1.0
-    contrast: float = 1.05
-    saturation: float = 1.1
+    contrast: float = 1.0
+    saturation: float = 1.2
     gamma: float = 1.0
-    clarity: float = 60.0  # 국소 대비(%). 0이면 끔
-    sharpen: float = 150.0  # 윤곽 선명화(%). 0이면 끔
-    dither: str = DITHER_FS
+    clarity: float = 0.0  # 국소 대비(%). 0이면 끔
+    sharpen: float = 0.0  # 윤곽 선명화(%). 0이면 끔
+    dither: str = DITHER_RGB_FS
 
 
 def center_crop(width: int, height: int) -> Crop:
@@ -95,6 +100,53 @@ def _rgb_to_lab(rgb: np.ndarray) -> np.ndarray:
 
 
 @njit(cache=True)
+def _diffuse_rgb(img, pal):
+    """표준 Floyd–Steinberg: 모든 행을 왼쪽→오른쪽으로, sRGB 값 그대로 채널별 오차를 퍼뜨리고,
+    가중치 없는 유클리드 RGB 거리로 가장 가까운 팔레트 색을 고른다 (7/16, 3/16, 5/16, 1/16).
+    샘플 결과 이미지(순수 6색)를 분석해 정한 방식이다 (TRD §5.3)."""
+    h, w, _ = img.shape
+    buf = img.copy()
+    out = np.zeros((h, w), np.uint8)
+    n = pal.shape[0]
+    for y in range(h):
+        for x in range(w):
+            r = min(max(buf[y, x, 0], 0.0), 255.0)
+            g = min(max(buf[y, x, 1], 0.0), 255.0)
+            b = min(max(buf[y, x, 2], 0.0), 255.0)
+            best = 0
+            bd = 1e30
+            for i in range(n):
+                dr = r - pal[i, 0]
+                dg = g - pal[i, 1]
+                db = b - pal[i, 2]
+                d = dr * dr + dg * dg + db * db
+                if d < bd:  # 같은 거리면 앞쪽 색(팔레트 순서)을 쓴다
+                    bd = d
+                    best = i
+            out[y, x] = best
+            er = r - pal[best, 0]
+            eg = g - pal[best, 1]
+            eb = b - pal[best, 2]
+            if x + 1 < w:
+                buf[y, x + 1, 0] += er * 7 / 16
+                buf[y, x + 1, 1] += eg * 7 / 16
+                buf[y, x + 1, 2] += eb * 7 / 16
+            if y + 1 < h:
+                if x > 0:
+                    buf[y + 1, x - 1, 0] += er * 3 / 16
+                    buf[y + 1, x - 1, 1] += eg * 3 / 16
+                    buf[y + 1, x - 1, 2] += eb * 3 / 16
+                buf[y + 1, x, 0] += er * 5 / 16
+                buf[y + 1, x, 1] += eg * 5 / 16
+                buf[y + 1, x, 2] += eb * 5 / 16
+                if x + 1 < w:
+                    buf[y + 1, x + 1, 0] += er * 1 / 16
+                    buf[y + 1, x + 1, 1] += eg * 1 / 16
+                    buf[y + 1, x + 1, 2] += eb * 1 / 16
+    return out
+
+
+@njit(cache=True)
 def _diffuse(lab, pal, clamp, strength, chroma, lo, hi):
     """Lab 공간 Floyd–Steinberg (서펜타인). 오차는 ±clamp 로 제한해 팔레트 밖 색에서 오차가 폭주하지 않게 한다."""
     h, w, _ = lab.shape
@@ -139,6 +191,13 @@ def _diffuse(lab, pal, clamp, strength, chroma, lo, hi):
     return out
 
 
+def prepare_rgb_fs(img: Image.Image) -> np.ndarray:
+    """rgb_fs 의 입력: RGB float 배열. 데드존(RGB_FS_DEADZONE) 미만의 채널값은 0 으로 만든다."""
+    arr = np.asarray(img.convert("RGB"), dtype=np.float64).copy()
+    arr[arr < RGB_FS_DEADZONE] = 0.0
+    return arr
+
+
 def quantize(
     img: Image.Image,
     rgb: list[tuple[int, int, int]] | None = None,
@@ -148,7 +207,12 @@ def quantize(
     strength: float = DIFFUSE_STRENGTH,
     chroma: float = DIFFUSE_CHROMA,
 ) -> np.ndarray:
-    """RGB 이미지 → 팔레트 인덱스(0~5) 배열 (H, W). 거리·오차 확산 모두 Lab 공간."""
+    """RGB 이미지 → 팔레트 인덱스(0~5) 배열 (H, W).
+
+    rgb_fs: 순수 RGB 팔레트, sRGB 공간 표준 FS. 그 외: 거리·오차 확산 모두 Lab 공간(실측 근사 팔레트).
+    """
+    if dither == DITHER_RGB_FS:
+        return _diffuse_rgb(prepare_rgb_fs(img), palette.PURE_RGB_ARRAY)
     rgb = rgb or palette.DEFAULT_RGB
     lab = _rgb_to_lab(np.asarray(img.convert("RGB")))
     pal = _rgb_to_lab(np.array(rgb))
@@ -170,6 +234,13 @@ def render_indices(
     img = img.resize((LOGICAL_W, LOGICAL_H), Image.Resampling.LANCZOS)
     img = _adjust(img, p)
     return quantize(img, rgb, p.dither)
+
+
+def display_palette(dither: str, configured: list[tuple[int, int, int]] | None = None) -> list[tuple[int, int, int]]:
+    """미리보기 PNG 에 쓸 색. 디더링에 쓴 팔레트와 같게 해서 결과를 있는 그대로 보여준다."""
+    if dither == DITHER_RGB_FS:
+        return list(palette.PURE_RGB)
+    return configured or list(palette.DEFAULT_RGB)
 
 
 def preview_png(idx: np.ndarray, rgb: list[tuple[int, int, int]] | None = None) -> bytes:

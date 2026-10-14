@@ -91,7 +91,8 @@ def preview(photo_id: str, body: RenderIn, db: DbSession, settings: SettingsDep)
     """저장하지 않고 480×800 6색 미리보기 PNG 를 반환한다."""
     photo = get_photo(db, photo_id)
     idx = photo_service.render(settings, photo, body)
-    png = imaging.preview_png(idx, palette.parse_palette(settings.dither_palette))
+    rgb = imaging.display_palette(body.dither, palette.parse_palette(settings.dither_palette))
+    png = imaging.preview_png(idx, rgb)
     return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 

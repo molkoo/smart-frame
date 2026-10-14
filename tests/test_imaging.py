@@ -36,11 +36,88 @@ def test_invalid_args():
 
 
 def test_solid_color_maps_to_single_index():
+    """이전 방식(Lab, 실측 근사 팔레트): 팔레트 색을 넣으면 그 색 하나로 나온다."""
     for i, rgb in enumerate(palette.DEFAULT_RGB):
         img = Image.new("RGB", (300, 500), rgb)
-        idx = imaging.render_indices(img, imaging.RenderParams(contrast=1.0, saturation=1.0))
+        idx = imaging.render_indices(
+            img, imaging.RenderParams(contrast=1.0, saturation=1.0, dither=imaging.DITHER_FS)
+        )
         assert idx.shape == (imaging.LOGICAL_H, imaging.LOGICAL_W)
         assert set(np.unique(idx).tolist()) == {i}
+
+
+def test_rgb_fs_pure_palette_colors_map_to_themselves():
+    """기본 방식(rgb_fs): 순수 RGB 6색을 넣으면 각각 그 색의 인덱스 하나로 나온다."""
+    assert imaging.RenderParams().dither == imaging.DITHER_RGB_FS  # 기본 방식
+    for i, rgb in enumerate(palette.PURE_RGB):
+        img = Image.new("RGB", (300, 500), rgb)
+        idx = imaging.render_indices(img, imaging.RenderParams(saturation=1.0))
+        assert set(np.unique(idx).tolist()) == {i}, palette.NAMES[i]
+
+
+def _reference_floyd_steinberg(img: np.ndarray, pal: np.ndarray) -> np.ndarray:
+    """교과서적인 Floyd–Steinberg 를 순수 파이썬으로 따로 구현한 기준. 래스터 스캔, 7/3/5/1 ÷ 16, 유클리드 RGB."""
+    h, w, _ = img.shape
+    buf = img.astype(float).copy()
+    out = np.zeros((h, w), dtype=np.uint8)
+    for y in range(h):
+        for x in range(w):
+            px = np.clip(buf[y, x], 0, 255)
+            k = int(np.argmin(((pal - px) ** 2).sum(axis=1)))  # 동률이면 앞쪽 색
+            out[y, x] = k
+            err = px - pal[k]
+            if x + 1 < w:
+                buf[y, x + 1] += err * 7 / 16
+            if y + 1 < h:
+                if x > 0:
+                    buf[y + 1, x - 1] += err * 3 / 16
+                buf[y + 1, x] += err * 5 / 16
+                if x + 1 < w:
+                    buf[y + 1, x + 1] += err * 1 / 16
+    return out
+
+
+def test_rgb_fs_matches_textbook_floyd_steinberg():
+    rng = np.random.default_rng(7)
+    img = rng.integers(0, 256, (24, 31, 3), dtype=np.uint8)
+    got = imaging.quantize(Image.fromarray(img), dither=imaging.DITHER_RGB_FS)
+    # 입력 전처리는 데드존 하나뿐이다 (RGB_FS_DEADZONE 미만의 채널값 → 0). 그 뒤는 교과서적인 FS 와 같아야 한다
+    dz = np.where(img < imaging.RGB_FS_DEADZONE, 0, img)
+    expected = _reference_floyd_steinberg(dz, palette.PURE_RGB_ARRAY)
+    assert np.array_equal(got, expected)
+
+
+def test_rgb_fs_deadzone_only_zeroes_small_channel_values():
+    img = np.array([[[5, 11, 12], [13, 200, 0], [255, 100, 11]]], dtype=np.uint8)
+    out = imaging.prepare_rgb_fs(Image.fromarray(img))
+    assert out.tolist() == [[[0, 0, 12], [13, 200, 0], [255, 100, 0]]]
+
+
+def test_rgb_fs_is_left_to_right_every_row():
+    """서펜타인이 아니라 모든 행을 같은 방향으로 처리한다 (샘플 결과 이미지의 특징)."""
+    row = np.full((1, 40, 3), (170, 160, 150), dtype=np.uint8)
+    img = np.concatenate([row, row], axis=0)  # 두 행이 같은 입력
+    out = imaging.quantize(Image.fromarray(img), dither=imaging.DITHER_RGB_FS)
+    first = _reference_floyd_steinberg(img, palette.PURE_RGB_ARRAY)
+    assert np.array_equal(out, first)
+    # 서펜타인이라면 둘째 행은 오른쪽→왼쪽으로 처리되어 첫 행과 거울상 관계가 된다. 래스터면 아니다.
+    assert not np.array_equal(out[1], out[0][::-1])
+
+
+def test_rgb_fs_preserves_local_average_color():
+    """오차 확산은 국소 평균 색을 보존한다 (밝기·색조가 틀어지지 않는다)."""
+    img = Image.new("RGB", (120, 120), (170, 120, 90))
+    idx = imaging.quantize(img, dither=imaging.DITHER_RGB_FS)
+    mean = palette.PURE_RGB_ARRAY[idx].reshape(-1, 3).mean(axis=0)
+    assert np.abs(mean - np.array([170, 120, 90])).max() < 4
+
+
+def test_display_palette_follows_dither_mode():
+    assert imaging.display_palette(imaging.DITHER_RGB_FS) == palette.PURE_RGB
+    assert imaging.display_palette(imaging.DITHER_FS) == palette.DEFAULT_RGB
+    custom = [(1, 2, 3)] * 6
+    assert imaging.display_palette(imaging.DITHER_FS, custom) == custom
+    assert imaging.display_palette(imaging.DITHER_RGB_FS, custom) == palette.PURE_RGB  # rgb_fs 는 설정 팔레트를 쓰지 않는다
 
 
 def test_render_only_palette_indices_and_deterministic():
@@ -52,7 +129,7 @@ def test_render_only_palette_indices_and_deterministic():
     assert np.array_equal(a, b)
 
 
-@pytest.mark.parametrize("dither", [imaging.DITHER_FS, imaging.DITHER_NONE])
+@pytest.mark.parametrize("dither", [imaging.DITHER_RGB_FS, imaging.DITHER_FS, imaging.DITHER_NONE])
 def test_dither_modes_valid(dither):
     rng = np.random.default_rng(1)
     img = Image.fromarray(rng.integers(0, 256, (400, 300, 3), dtype=np.uint8))

@@ -21,12 +21,13 @@ class RenderIn(BaseModel):
 
     crop: CropIn | None = None  # 없으면 중앙 3:5 크롭
     brightness: float = Field(1.0, ge=0.5, le=1.5)
-    contrast: float = Field(1.05, ge=0.5, le=2.0)
-    saturation: float = Field(1.1, ge=0.0, le=2.5)
+    contrast: float = Field(1.0, ge=0.5, le=2.0)
+    saturation: float = Field(1.2, ge=0.0, le=2.5)
     gamma: float = Field(1.0, ge=0.5, le=2.0)
-    clarity: float = Field(60.0, ge=0, le=200)
-    sharpen: float = Field(150.0, ge=0, le=300)
-    dither: Literal["floyd_steinberg", "none"] = "floyd_steinberg"
+    clarity: float = Field(0.0, ge=0, le=200)
+    sharpen: float = Field(0.0, ge=0, le=300)
+    # rgb_fs: 순수 RGB 6색 + 표준 Floyd–Steinberg(기본), floyd_steinberg: Lab 공간 부드러운 확산(기존), none: 확산 없음
+    dither: Literal["rgb_fs", "floyd_steinberg", "none"] = "rgb_fs"
 
 
 class PhotoOut(BaseModel):

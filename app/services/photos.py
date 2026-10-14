@@ -126,7 +126,7 @@ def render(settings: Settings, photo: Photo, req: RenderIn):
 def save_render(settings: Settings, db: Session, photo: Photo, req: RenderIn) -> Photo:
     """최종 렌더를 저장하고 photo 를 ready 로 만든다."""
     idx = render(settings, photo, req)
-    rgb = palette.parse_palette(settings.dither_palette)
+    rgb = imaging.display_palette(req.dither, palette.parse_palette(settings.dither_palette))
     frame = imaging.pack_frame(idx, settings.rotation)
     storage.write_atomic(storage.photo_path(settings, "frame", photo.id), frame)
     storage.write_atomic(storage.photo_path(settings, "preview", photo.id), imaging.preview_png(idx, rgb))

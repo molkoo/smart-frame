@@ -20,6 +20,10 @@ NAMES = [c[0] for c in COLORS]
 CODES = [c[1] for c in COLORS]
 DEFAULT_RGB = [c[2] for c in COLORS]
 
+# 순수 RGB 팔레트 (COLORS 와 같은 순서: 검정, 흰색, 노랑, 빨강, 파랑, 초록). rgb_fs 디더링이 쓴다.
+PURE_RGB = [(0, 0, 0), (255, 255, 255), (255, 255, 0), (255, 0, 0), (0, 0, 255), (0, 255, 0)]
+PURE_RGB_ARRAY = np.array(PURE_RGB, dtype=np.float64)
+
 # 인덱스 → 패널 코드 변환표
 CODE_LUT = np.array(CODES, dtype=np.uint8)
 

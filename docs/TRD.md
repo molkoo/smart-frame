@@ -29,7 +29,7 @@
 | D12 | 보정 | **사진별** 밝기·대비·채도·감마·입체감·선명도·디더링 방식 조절 + **6색 결과 미리보기** 후 저장 |
 | D13 | 관리자 인증 | **단일 관리자 비밀번호** + 세션 쿠키 + 로그인 시도 제한 |
 | D14 | 액자 수 | 1대. 데이터 모델은 여러 대를 허용하되 UI는 첫 번째 디바이스만 표시 |
-| D15 | 디더링 | **Lab 색공간 Floyd–Steinberg** (Numba). Atkinson은 시험 후 채택하지 않음 (§5.3) |
+| D15 | 디더링 | **순수 RGB 6색 표준 Floyd–Steinberg(`rgb_fs`)** (Numba), 사용자 샘플 결과를 분석해 재현. 이전 Lab 방식은 `floyd_steinberg`로 유지. Atkinson은 채택하지 않음 (§5.3) |
 
 ---
 
@@ -253,24 +253,32 @@ smart_frame/
  → 리사이즈 480×800 (LANCZOS)
  → 보정: 밝기 → 대비 → 채도 → 감마
  → 입체감(clarity): 반경 25px 큰 unsharp  → 선명도(sharpen): 반경 1.2px, threshold 2 unsharp
- → 6색 팔레트 양자화 + 디더링 (Lab 공간)      ← 미리보기는 여기서 PNG 반환
+ → 6색 팔레트 양자화 + 디더링 (기본 rgb_fs: 순수 RGB 공간)  ← 미리보기는 여기서 PNG 반환
  → 회전 (세로 480×800 → 네이티브 800×480, 90° 또는 270°)
  → 색 인덱스 → 패널 코드(0,1,2,3,5,6) 매핑
  → 4bpp 패킹 (192,000B)
 ```
 
-**디더링 (`imaging._diffuse`, Numba)**
+**디더링 기본값 `rgb_fs` (`imaging._diffuse_rgb`, Numba)** — 사용자가 원하는 결과 샘플(원본 ↔ 디더링 결과 쌍)을 분석해 재현한 방식
+- 순수 RGB 6색(검정·흰색·노랑·빨강·파랑·초록, `palette.PURE_RGB`)을 판정 팔레트로 쓰고, 가중치 없는 sRGB 유클리드 거리로 가장 가까운 색을 고른다.
+- 표준 Floyd–Steinberg(7/16, 3/16, 5/16, 1/16), **모든 행을 왼쪽→오른쪽**(서펜타인 아님). 현재 픽셀 값만 0~255로 자르고 오차는 그대로 누적한다.
+- 입력 전처리: 채널값이 `RGB_FS_DEADZONE = 12` 미만이면 0으로 만든다 (어두운 빨강 영역에 흰/노랑/초록 점이 튀는 것을 줄임).
+- 기본 보정: 채도 ×1.2만 적용 (대비 1.0, 입체감 0, 선명도 0).
+- 샘플 대비 색 비율 오차(L1) 0.013, 영역별 1.1~2.6%p. 확산 알고리즘은 입력의 작은 변화에도 픽셀이 달라지는 혼돈계라 픽셀 단위 일치는 불가능해 통계(색 비율, 이웃 동일색 확률, 대각 비대칭)로 비교했다.
+- 한계: 데드존 12와 채도 1.2는 사진 한 장에서 맞춘 값이다. 미리보기 PNG도 순수 RGB로 그려져 실제 패널 색(근사 팔레트)과 다르다.
+
+**디더링 `floyd_steinberg` (이전 방식, `imaging._diffuse`, Numba)**
 - Lab 색공간에서 가장 가까운 팔레트 색을 고르고, 오차를 Floyd–Steinberg 가중치(7/16, 3/16, 5/16, 1/16)로 퍼뜨린다. 서펜타인(행마다 방향 교대).
 - 튜닝값 (샘플 사진 비교로 선택, `imaging.py` 상수):
   - `DIFFUSE_STRENGTH = 0.9` — 전체 확산 비율. 낮추면 노이즈↓ 계조↓.
   - `DIFFUSE_CHROMA = 0.5` — a·b(색 성분) 오차 배율. 낮추면 색 점 노이즈↓, 대신 베이지 벽이 회녹색으로 치우칠 수 있다.
   - `DIFFUSE_CLAMP = 50` — 한 픽셀이 넘기는 오차 상한. 누적 값도 Lab 범위로 되돌린다 (없으면 팔레트 밖 색에서 노이즈가 폭주).
-- 선택지: `floyd_steinberg`(기본) / `none`(오차 확산 없이 가장 가까운 색).
+- 선택지: `rgb_fs`(기본) / `floyd_steinberg`(Lab, 이전 방식) / `none`(오차 확산 없이 가장 가까운 색).
 - 검토 후 **채택하지 않은 방식**: Pillow `quantize`(평평한 영역에 덩어리 무늬), sRGB·선형 RGB 공간 확산(색 점 노이즈·색 쏠림), Atkinson(밝은 영역이 완전히 흰색으로 날아가고 피부가 붉게 쏠림).
 - 성능 (개발 PC): 480×800 한 장 디더링 약 0.1초. 프로세스 시작 후 첫 호출은 Numba 컴파일로 약 0.5초 더 걸린다.
 
 **팔레트 (`palette.py`)**
-- 디더링과 미리보기 PNG가 **같은 RGB**를 쓴다 (`palette.DEFAULT_RGB`, 환경변수 `DITHER_PALETTE`로 교체). 별도의 `PREVIEW_PALETTE`는 만들지 않았다.
+- 디더링과 미리보기 PNG가 **같은 RGB**를 쓴다. `rgb_fs`는 `palette.PURE_RGB`(순수 RGB), 그 외 모드는 `palette.DEFAULT_RGB`(근사 실측, 환경변수 `DITHER_PALETTE`로 교체). 선택은 `imaging.display_palette`. 별도의 `PREVIEW_PALETTE`는 만들지 않았다.
 
 **패킹 규격**
 - 네이티브 800×480, 행 우선(위→아래, 왼쪽→오른쪽).
@@ -284,12 +292,12 @@ smart_frame/
 | 파라미터 | 범위 | 기본 | 화면 이름 |
 |---|---|---|---|
 | brightness | 0.5 ~ 1.5 | 1.0 | 밝기 |
-| contrast | 0.5 ~ 2.0 | 1.05 | 대비 |
-| saturation | 0.0 ~ 2.5 | 1.1 | 채도 |
+| contrast | 0.5 ~ 2.0 | 1.0 | 대비 |
+| saturation | 0.0 ~ 2.5 | 1.2 | 채도 |
 | gamma | 0.5 ~ 2.0 | 1.0 | 감마 |
-| clarity | 0 ~ 200 | 60 | 입체감 |
-| sharpen | 0 ~ 300 | 150 | 선명도 |
-| dither | `floyd_steinberg` / `none` | `floyd_steinberg` | 디더링 방식 |
+| clarity | 0 ~ 200 | 0 | 입체감 |
+| sharpen | 0 ~ 300 | 0 | 선명도 |
+| dither | `rgb_fs` / `floyd_steinberg` / `none` | `rgb_fs` | 디더링 방식 |
 
 > 기본값은 샘플 사진 한 장으로 정한 임시값이다. 실제 패널에서 보며 조정한다 (O3).
 
@@ -402,8 +410,8 @@ preview/render 요청 본문 (모든 필드 선택, 생략하면 기본값. `cro
 ```json
 {
   "crop": {"x": 0.12, "y": 0.0, "w": 0.6, "h": 1.0},
-  "brightness": 1.0, "contrast": 1.05, "saturation": 1.1, "gamma": 1.0,
-  "clarity": 60, "sharpen": 150,
+  "brightness": 1.0, "contrast": 1.0, "saturation": 1.2, "gamma": 1.0,
+  "clarity": 0, "sharpen": 0,
   "dither": "floyd_steinberg"
 }
 ```
@@ -724,7 +732,7 @@ WORK_MAX_EDGE=2000
 | O4 | ~~NAS 모델·CPU 아키텍처, Numba·pillow-heif 설치 가능 여부~~ → **해소** (DXP2800 = x86-64, 빌드 확인) | 완료 |
 | O5 | DDNS 도메인, 외부 포트, NPM과 앱 컨테이너의 네트워크 구성(같은 도커 네트워크인지), NPM의 IP | M5 |
 | O6 | 원본 사진 보관 여부 (`KEEP_ORIGINALS`) — NAS 용량과 원본 EXIF(GPS) 보관 문제 | M5 |
-| O7 | 베이지 벽이 회녹색으로 치우치는 현상 완화 여부 (`DIFFUSE_CHROMA` 조정) | 패널 연결 후 |
+| O7 | `floyd_steinberg`(Lab) 모드에서 베이지 벽이 회녹색으로 치우치는 현상 (`DIFFUSE_CHROMA` 조정). 기본 `rgb_fs`에는 해당 없음 | 패널 연결 후 |
 
 ---
 
@@ -736,6 +744,7 @@ WORK_MAX_EDGE=2000
 | 팔레트 | 순수 RGB 명목값, 디더링용/미리보기용 두 벌 | 근사 실측 RGB 한 벌을 둘 다에 사용 |
 | 보정 | 4종(밝기·대비·채도·감마), 대비 1.1·채도 1.4 | 6종(+입체감·선명도), 대비 1.05·채도 1.1 |
 | 회전 | 디바이스별 `rotation` 컬럼, 웹에서 설정 | 전역 `ROTATION` 환경변수. `.bin`은 렌더 시점 방향으로 저장 |
+| 디더링 기본값 (이후 변경) | Lab 공간 Floyd–Steinberg, 대비 1.05·채도 1.1·입체감 60·선명도 150 | `rgb_fs`: 순수 RGB 래스터 Floyd–Steinberg, 데드존 12, 채도 1.2, 입체감·선명도 0. Lab 방식은 `floyd_steinberg`로 선택 가능 |
 | 사진 ID | ULID | uuid7 hex |
 | 디바이스 토큰 | `hmac.compare_digest` 비교 | SHA-256 해시로 DB 조회 |
 | CSRF | `Origin`이 `PUBLIC_BASE_URL`과 일치 | `Origin`/`Referer` 호스트가 요청 `Host`와 일치 |

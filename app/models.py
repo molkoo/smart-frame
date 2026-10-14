@@ -29,12 +29,12 @@ class Photo(Base):
     crop_w: Mapped[float] = mapped_column(Float)
     crop_h: Mapped[float] = mapped_column(Float)
     brightness: Mapped[float] = mapped_column(Float, default=1.0)
-    contrast: Mapped[float] = mapped_column(Float, default=1.05)
-    saturation: Mapped[float] = mapped_column(Float, default=1.1)
+    contrast: Mapped[float] = mapped_column(Float, default=1.0)
+    saturation: Mapped[float] = mapped_column(Float, default=1.2)
     gamma: Mapped[float] = mapped_column(Float, default=1.0)
-    clarity: Mapped[float] = mapped_column(Float, default=60.0)
-    sharpen: Mapped[float] = mapped_column(Float, default=150.0)
-    dither: Mapped[str] = mapped_column(String(32), default="floyd_steinberg")
+    clarity: Mapped[float] = mapped_column(Float, default=0.0)
+    sharpen: Mapped[float] = mapped_column(Float, default=0.0)
+    dither: Mapped[str] = mapped_column(String(32), default="rgb_fs")
 
     status: Mapped[str] = mapped_column(String(16), default="draft")  # draft / ready
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)

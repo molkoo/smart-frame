@@ -10,11 +10,11 @@ const saveBtn = $("#save");
 // 서버 RenderIn 기본값/범위와 같아야 한다 (app/schemas.py)
 const SLIDERS = [
   { key: "brightness", label: "밝기", min: 0.5, max: 1.5, step: 0.05, def: 1.0 },
-  { key: "contrast", label: "대비", min: 0.5, max: 2.0, step: 0.05, def: 1.05 },
-  { key: "saturation", label: "채도", min: 0, max: 2.5, step: 0.05, def: 1.1 },
+  { key: "contrast", label: "대비", min: 0.5, max: 2.0, step: 0.05, def: 1.0 },
+  { key: "saturation", label: "채도", min: 0, max: 2.5, step: 0.05, def: 1.2 },
   { key: "gamma", label: "감마", min: 0.5, max: 2.0, step: 0.05, def: 1.0 },
-  { key: "clarity", label: "입체감", min: 0, max: 200, step: 5, def: 60 },
-  { key: "sharpen", label: "선명도", min: 0, max: 300, step: 10, def: 150 },
+  { key: "clarity", label: "입체감", min: 0, max: 200, step: 5, def: 0 },
+  { key: "sharpen", label: "선명도", min: 0, max: 300, step: 10, def: 0 },
 ];
 
 let cropper = null;
@@ -108,7 +108,7 @@ $("#dither").addEventListener("change", schedulePreview);
 
 $("#reset").addEventListener("click", () => {
   setSliders(Object.fromEntries(SLIDERS.map((s) => [s.key, s.def])));
-  $("#dither").value = "floyd_steinberg";
+  $("#dither").value = "rgb_fs";
   const W = photo.src_width, H = photo.src_height;
   const w = Math.min(W, H * 0.6), h = w / 0.6;  // 가장 큰 3:5 영역을 가운데에
   cropper.setData({ x: (W - w) / 2, y: (H - h) / 2, width: w, height: h });
