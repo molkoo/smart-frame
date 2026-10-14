@@ -15,6 +15,12 @@
 #define SETUP_BUTTON_WINDOW_MS 3000
 #define SETUP_TIMEOUT_SEC    300            // 입력이 없으면 설정 모드를 끝낸다
 
+// ---- 개발 모드 (PC에 USB로 연결해 테스트할 때) ----
+// 1: deep sleep 대신 깨어 있다가, 시리얼 모니터에 n 을 입력하거나 BOOT 버튼을 누르면 서버를 다시 호출해
+//    다음 사진을 표시한다. 배터리/실사용에서는 반드시 0.
+// 서버가 10분 안의 재호출에는 같은 사진을 주므로, 호출마다 사진을 바꾸려면 서버 .env 에 MIN_ADVANCE_SEC=0
+#define DEV_MODE 1
+
 // ---- 패널 핀 (N16R8: GPIO 26~37 은 플래시/옥타 PSRAM 이 쓰므로 피한다) ----
 #define PIN_EPD_SCK    12
 #define PIN_EPD_MOSI   11
@@ -24,7 +30,7 @@
 #define PIN_EPD_BUSY    7
 
 // 1: 공식 샘플이 사진 표시에 쓰는 고속 초기화, 0: 일반 초기화 (실물에서 비교, 참고사항 §12-10)
-#define EPD_USE_FAST_INIT 1
+#define EPD_USE_FAST_INIT 0
 
 // ---- 배터리 (BATTERY_ADC_PIN -1 이면 측정/헤더 전송 안 함) ----
 #define BATTERY_ADC_PIN     -1

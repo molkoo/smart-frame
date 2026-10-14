@@ -5,6 +5,7 @@
 #include <HTTPClient.h>
 #include <Preferences.h>
 #include <esp_sleep.h>
+#include <esp_system.h>
 #include <sys/time.h>
 
 #include "config.h"
@@ -32,10 +33,39 @@ struct FrameResult {
 
 // ---------- 유틸 ----------
 
+#if DEV_MODE
+// 개발 모드: 잠들지 않고 트리거를 기다린다. 시리얼에 n(+Enter) 또는 BOOT 버튼이면 소프트 리셋으로 처음부터 다시 실행한다.
+[[noreturn]] void waitForDevTrigger() {
+  Serial.println("[dev] 시리얼에 n 입력 또는 BOOT 버튼 -> 서버를 다시 호출해 다음 사진 표시");
+  pinMode(SETUP_BUTTON_PIN, INPUT_PULLUP);
+  while (true) {
+    if (Serial.available() && tolower(Serial.read()) == 'n') break;
+    if (digitalRead(SETUP_BUTTON_PIN) == LOW) {
+      delay(50);  // 채터링 제거
+      if (digitalRead(SETUP_BUTTON_PIN) == LOW) {
+        while (digitalRead(SETUP_BUTTON_PIN) == LOW) delay(10);  // 놓을 때까지 (누른 채 재시작하면 설정 모드로 오인)
+        break;
+      }
+    }
+    delay(20);
+  }
+  Serial.println("[dev] restart");
+  Serial.flush();
+  ESP.restart();
+  while (true) delay(1000);
+}
+#endif
+
 [[noreturn]] void goToSleep(int seconds) {
   if (seconds < MIN_SLEEP_SEC) seconds = MIN_SLEEP_SEC;
   Serial.printf("[sleep] %d sec\n", seconds);
   Serial.flush();
+#if DEV_MODE
+  Serial.println("[dev] DEV_MODE: deep sleep 생략");
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  waitForDevTrigger();
+#endif
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
   esp_sleep_enable_timer_wakeup((uint64_t)seconds * 1000000ULL);
@@ -152,7 +182,7 @@ void setup() {
   // 0. 설정 모드: 저장된 설정이 없거나, 전원/리셋 직후 버튼을 눌렀을 때 (타이머 깨어남은 확인 생략)
   g_cfg = loadSettings();
   bool wantSetup = !g_cfg.valid();
-  if (!wantSetup && esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_TIMER) {
+  if (!wantSetup && esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_TIMER && esp_reset_reason() != ESP_RST_SW) {
     pinMode(SETUP_BUTTON_PIN, INPUT_PULLUP);
     Serial.printf("[setup] %d ms 안에 버튼(GPIO%d)을 누르면 설정 모드\n", SETUP_BUTTON_WINDOW_MS, SETUP_BUTTON_PIN);
     uint32_t t0 = millis();
