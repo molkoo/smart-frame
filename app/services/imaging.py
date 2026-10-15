@@ -14,6 +14,7 @@ NATIVE_W, NATIVE_H = 800, 480  # 패널 네이티브
 FRAME_BYTES = NATIVE_W * NATIVE_H // 2  # 192,000
 
 DITHER_RGB_FS = "rgb_fs"  # 기본. 순수 RGB 6색 + 표준 Floyd–Steinberg (샘플 결과 이미지를 분석해 맞춘 방식)
+DITHER_COMMERCIAL = "commercial"  # 상용 액자식 5단계 파이프라인 (아래 COMMERCIAL_*). 보정 슬라이더는 쓰지 않는다
 DITHER_FS = "floyd_steinberg"  # 기존 Lab 공간의 부드러운 오차 확산 (실측 근사 팔레트)
 DITHER_NONE = "none"
 # rgb_fs 입력에서 이 값 미만의 채널은 0 으로 본다. 어두운 빨강의 초록처럼 0 에 가까운 양수 채널은 검정/빨강을
@@ -26,6 +27,18 @@ LAB_HI = np.array([100, 127, 127], np.float32)
 DIFFUSE_STRENGTH = 0.9  # 전체 오차 확산 비율. 낮추면 노이즈↓ 계조↓
 DIFFUSE_CHROMA = 0.5  # a, b(색 성분) 오차 배율. 낮추면 색 점↓, 단 베이지 벽이 회녹색으로 치우칠 수 있음
 DIFFUSE_CLAMP = 50.0  # Lab 오차 제한. 샘플 사진 비교에서 25보다 50이 톤 재현이 좋았음
+
+# commercial 모드: 톤 매핑 → 색역·채도 → 노이즈 억제 + 샤프닝 → 지각 색 매칭 → 제한된 Atkinson 확산 (TRD §5.3).
+# 값은 샘플 사진 한 장으로 단계별 변형을 비교해 정했다.
+COMMERCIAL_CLIP = 1.0  # 명도 히스토그램 양끝 1% 를 잘라 패널의 좁은 명암비를 다 쓴다
+COMMERCIAL_SHADOW = 0.92  # 명도 지수. 1 보다 작으면 암부가 올라간다
+COMMERCIAL_CONTRAST = 0.35  # 중간톤 S 커브 세기
+COMMERCIAL_VIBRANCE = 0.6  # 채도가 낮은 픽셀일수록 더 올린다 (이미 진한 색은 덜 올림)
+COMMERCIAL_DENOISE_SIGMA = 0.8  # 평탄한 영역의 미세 노이즈를 눌러 디더링 색점으로 번지는 것을 막는다
+COMMERCIAL_EDGE_GRAD = 14.0  # 이 값 이상의 국소 기울기는 윤곽선으로 보고 스무딩하지 않는다
+COMMERCIAL_USM = (1.6, 120)  # 반경, 퍼센트
+COMMERCIAL_SPREAD = 1.2  # Atkinson 6칸에 각각 오차 × 1.2/8 (전체 0.9. 순수 Atkinson 은 0.75)
+COMMERCIAL_MAX_ERROR = 100.0  # 한 픽셀이 넘기는 채널별 오차 상한 (팔레트 밖 색에서 오차 폭주 방지)
 
 
 @dataclass
@@ -88,6 +101,77 @@ def _adjust(img: Image.Image, p: RenderParams) -> Image.Image:
     return img
 
 
+def _luma(a: np.ndarray) -> np.ndarray:
+    return 0.2126 * a[..., 0] + 0.7152 * a[..., 1] + 0.0722 * a[..., 2]
+
+
+def _gauss(a: np.ndarray, sigma: float) -> np.ndarray:
+    """가우시안 블러 (float 배열 H×W×C, 가장자리 반사)."""
+    r = int(3 * sigma + 1)
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2)
+    k /= k.sum()
+    h, w = a.shape[0], a.shape[1]
+    p = np.pad(a, ((r, r), (0, 0), (0, 0)), mode="reflect")
+    t = sum(k[i] * p[i : i + h] for i in range(2 * r + 1))
+    p = np.pad(t, ((0, 0), (r, r), (0, 0)), mode="reflect")
+    return sum(k[i] * p[:, i : i + w] for i in range(2 * r + 1))
+
+
+def _lab_to_rgb(lab: np.ndarray) -> np.ndarray:
+    fy = (lab[..., 0] + 16) / 116
+    f = np.stack([fy + lab[..., 1] / 500, fy, fy - lab[..., 2] / 200], -1)
+    xyz = np.where(f**3 > 0.008856, f**3, (f - 16 / 116) / 7.787) * np.array([0.95047, 1.0, 1.08883])
+    m = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]])
+    lin = np.clip(xyz @ np.linalg.inv(m).T, 0.0, 1.0)
+    return 255 * np.where(lin <= 0.0031308, 12.92 * lin, 1.055 * np.power(lin, 1 / 2.4) - 0.055)
+
+
+def commercial_prepare(img: Image.Image, rgb: list[tuple[int, int, int]] | None = None) -> np.ndarray:
+    """commercial 의 1~3단계 + 색역 매핑. 크롭·리사이즈를 마친 이미지 → 팔레트 범위에 맞춘 RGB float 배열.
+
+    1. 명도 기준 히스토그램 클리핑 (채널 비율 유지)
+    2. 암부 올림 + 중간톤 S 커브 (명도에만 적용)
+    3. 바이브런스 채도: 채도가 낮을수록 더 올린다
+    4. 평탄한 영역만 약하게 스무딩해 노이즈를 누르고 언샤프 마스크로 윤곽을 세운다
+    5. 명도를 팔레트의 검정~흰색 범위로 압축 (색상·채도는 유지). 패널이 낼 수 있는 범위 안에서 계조를 재현하게 한다
+    """
+    a = np.asarray(img.convert("RGB"), dtype=np.float64)
+    y = _luma(a)
+    lo, hi = np.percentile(y, [COMMERCIAL_CLIP, 100 - COMMERCIAL_CLIP])
+    a = np.clip((a - lo) / max(hi - lo, 1.0) * 255.0, 0.0, 255.0)
+
+    y = _luma(a) / 255.0 + 1e-6
+    t = np.clip(y**COMMERCIAL_SHADOW, 0.0, 1.0)
+    s = np.clip(t + COMMERCIAL_CONTRAST * t * (1 - t) * (2 * t - 1), 0.0, 1.0)
+    a = np.clip(a * (s / y)[..., None], 0.0, 255.0)
+
+    mx, mn = a.max(axis=-1), a.min(axis=-1)
+    sat = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-9), 0.0)
+    g = _luma(a)[..., None]
+    a = np.clip(g + (a - g) * (1 + COMMERCIAL_VIBRANCE * (1 - sat))[..., None], 0.0, 255.0)
+
+    yl = _luma(a)
+    grad = np.abs(np.diff(yl, axis=0, prepend=yl[:1])) + np.abs(np.diff(yl, axis=1, prepend=yl[:, :1]))
+    flat = np.clip(1.0 - _gauss(grad[..., None], 1.0) / COMMERCIAL_EDGE_GRAD, 0.0, 1.0)
+    a = a * (1 - flat) + _gauss(a, COMMERCIAL_DENOISE_SIGMA) * flat
+    radius, percent = COMMERCIAL_USM
+    a = np.clip(a + (a - _gauss(a, radius)) * percent / 100.0, 0.0, 255.0)
+
+    pal = np.array(commercial_palette(rgb), dtype=np.float64)
+    l_black = float(_rgb_to_lab(pal[palette.NAMES.index("black")])[0])
+    l_white = float(_rgb_to_lab(pal[palette.NAMES.index("white")])[0])
+    lab = _rgb_to_lab(a).astype(np.float64)
+    lab[..., 0] = l_black + lab[..., 0] / 100.0 * (l_white - l_black)
+    return np.clip(_lab_to_rgb(lab), 0.0, 255.0)
+
+
+def commercial_palette(configured: list[tuple[int, int, int]] | None = None) -> list[tuple[int, int, int]]:
+    """commercial 의 팔레트: DITHER_PALETTE 로 바꾸지 않았으면 패널 보정 색."""
+    if not configured or list(configured) == palette.DEFAULT_RGB:
+        return list(palette.CALIBRATED_RGB)
+    return list(configured)
+
+
 def _rgb_to_lab(rgb: np.ndarray) -> np.ndarray:
     """sRGB(0~255) → CIELAB (D65). 모양 (..., 3)."""
     c = np.asarray(rgb, np.float64) / 255.0
@@ -143,6 +227,55 @@ def _diffuse_rgb(img, pal):
                     buf[y + 1, x + 1, 0] += er * 1 / 16
                     buf[y + 1, x + 1, 1] += eg * 1 / 16
                     buf[y + 1, x + 1, 2] += eb * 1 / 16
+    return out
+
+
+@njit(cache=True)
+def _diffuse_commercial(img, pal, spread, max_error):
+    """commercial 의 4~5단계: Redmean 지각 색차로 팔레트 색을 고르고, 채널별 오차를 ±max_error 로 제한한 뒤
+    Atkinson 6칸(오른쪽 2, 아래 3, 그 아래 1)에 오차 × spread/8 씩 퍼뜨린다. 모든 행을 왼쪽→오른쪽으로 처리한다."""
+    h, w, _ = img.shape
+    buf = img.copy()
+    out = np.zeros((h, w), np.uint8)
+    n = pal.shape[0]
+    unit = spread / 8.0
+    for y in range(h):
+        for x in range(w):
+            r = min(max(buf[y, x, 0], 0.0), 255.0)
+            g = min(max(buf[y, x, 1], 0.0), 255.0)
+            b = min(max(buf[y, x, 2], 0.0), 255.0)
+            best = 0
+            bd = 1e30
+            for i in range(n):
+                rmean = (r + pal[i, 0]) * 0.5
+                dr = r - pal[i, 0]
+                dg = g - pal[i, 1]
+                db = b - pal[i, 2]
+                d = (2.0 + rmean / 256.0) * dr * dr + 4.0 * dg * dg + (2.0 + (255.0 - rmean) / 256.0) * db * db
+                if d < bd:
+                    bd = d
+                    best = i
+            out[y, x] = best
+            e0 = min(max(r - pal[best, 0], -max_error), max_error) * unit
+            e1 = min(max(g - pal[best, 1], -max_error), max_error) * unit
+            e2 = min(max(b - pal[best, 2], -max_error), max_error) * unit
+            for t in range(6):
+                if t == 0:
+                    xx, yy = x + 1, y
+                elif t == 1:
+                    xx, yy = x + 2, y
+                elif t == 2:
+                    xx, yy = x - 1, y + 1
+                elif t == 3:
+                    xx, yy = x, y + 1
+                elif t == 4:
+                    xx, yy = x + 1, y + 1
+                else:
+                    xx, yy = x, y + 2
+                if 0 <= xx < w and yy < h:
+                    buf[yy, xx, 0] += e0
+                    buf[yy, xx, 1] += e1
+                    buf[yy, xx, 2] += e2
     return out
 
 
@@ -209,10 +342,15 @@ def quantize(
 ) -> np.ndarray:
     """RGB 이미지 → 팔레트 인덱스(0~5) 배열 (H, W).
 
-    rgb_fs: 순수 RGB 팔레트, sRGB 공간 표준 FS. 그 외: 거리·오차 확산 모두 Lab 공간(실측 근사 팔레트).
+    rgb_fs: 순수 RGB 팔레트, sRGB 공간 표준 FS. commercial: 보정 팔레트, Redmean 거리, 오차 제한 Atkinson(입력 전처리 commercial_prepare 는 render_indices 가 호출). 그 외: 거리·오차 확산 모두 Lab 공간(실측 근사 팔레트).
     """
     if dither == DITHER_RGB_FS:
         return _diffuse_rgb(prepare_rgb_fs(img), palette.PURE_RGB_ARRAY)
+    if dither == DITHER_COMMERCIAL:  # 입력은 commercial_prepare 를 거친 이미지로 본다 (render_indices 가 처리)
+        pal = np.array(commercial_palette(rgb), dtype=np.float64)
+        return _diffuse_commercial(
+            np.asarray(img.convert("RGB"), dtype=np.float64), pal, float(COMMERCIAL_SPREAD), float(COMMERCIAL_MAX_ERROR)
+        )
     rgb = rgb or palette.DEFAULT_RGB
     lab = _rgb_to_lab(np.asarray(img.convert("RGB")))
     pal = _rgb_to_lab(np.array(rgb))
@@ -232,6 +370,10 @@ def render_indices(
     img = src.convert("RGB")
     img = _apply_crop(img, p.crop or center_crop(img.width, img.height))
     img = img.resize((LOGICAL_W, LOGICAL_H), Image.Resampling.LANCZOS)
+    if p.dither == DITHER_COMMERCIAL:
+        # 자체 파이프라인을 쓰고, 편집 화면의 보정 슬라이더(밝기·대비·채도·감마·입체감·선명도)는 무시한다
+        prepared = commercial_prepare(img, rgb)
+        return quantize(Image.fromarray(np.round(prepared).astype(np.uint8)), rgb, p.dither)
     img = _adjust(img, p)
     return quantize(img, rgb, p.dither)
 
@@ -240,6 +382,8 @@ def display_palette(dither: str, configured: list[tuple[int, int, int]] | None =
     """미리보기 PNG 에 쓸 색. 디더링에 쓴 팔레트와 같게 해서 결과를 있는 그대로 보여준다."""
     if dither == DITHER_RGB_FS:
         return list(palette.PURE_RGB)
+    if dither == DITHER_COMMERCIAL:
+        return commercial_palette(configured)
     return configured or list(palette.DEFAULT_RGB)
 
 

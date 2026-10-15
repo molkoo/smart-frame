@@ -34,6 +34,12 @@ function buildSliders() {
     $(`#s-${s.key}`).addEventListener("input", () => { showValue(s); schedulePreview(); });
   }
 }
+/** commercial 방식은 자체 보정을 쓰므로 슬라이더를 잠근다 (서버도 무시한다). */
+function syncMode() {
+  const own = $("#dither").value === "commercial";
+  for (const s of SLIDERS) $(`#s-${s.key}`).disabled = own;
+  $("#mode-note").hidden = !own;
+}
 function showValue(s) { $(`#o-${s.key}`).textContent = Number($(`#s-${s.key}`).value).toFixed(s.step < 1 ? 2 : 0); }
 function setSliders(values) {
   for (const s of SLIDERS) { $(`#s-${s.key}`).value = values[s.key]; showValue(s); }
@@ -99,16 +105,18 @@ async function init() {
   $("#filename").textContent = photo.original_filename;
   setSliders(photo);
   $("#dither").value = photo.dither;
+  syncMode();
   cropImg.hidden = false;
   cropImg.onload = startCropper;
   cropImg.src = `/api/v1/photos/${photoId}/work.jpg?v=${photo.created_at}`;
 }
 
-$("#dither").addEventListener("change", schedulePreview);
+$("#dither").addEventListener("change", () => { syncMode(); schedulePreview(); });
 
 $("#reset").addEventListener("click", () => {
   setSliders(Object.fromEntries(SLIDERS.map((s) => [s.key, s.def])));
   $("#dither").value = "rgb_fs";
+  syncMode();
   const W = photo.src_width, H = photo.src_height;
   const w = Math.min(W, H * 0.6), h = w / 0.6;  // 가장 큰 3:5 영역을 가운데에
   cropper.setData({ x: (W - w) / 2, y: (H - h) / 2, width: w, height: h });

@@ -25,10 +25,12 @@
       <label class="field" style="max-width:320px">디더링 방식
         <select id="dither">
           <option value="rgb_fs">표준 오차 확산 (순수 6색, 권장)</option>
+          <option value="commercial">상용 액자식 (자동 보정, 슬라이더 무시)</option>
           <option value="floyd_steinberg">부드러운 오차 확산 (Lab, 이전 방식)</option>
           <option value="none">단순 변환 (가장 가까운 색)</option>
         </select>
       </label>
+      <p class="note" id="mode-note" hidden>이 방식은 자체 보정(톤 매핑·채도·노이즈 억제·샤프닝)을 쓰므로 위 슬라이더가 적용되지 않아요.</p>
       <div><button class="btn small" id="reset" type="button">기본값으로 되돌리기</button></div>
     </section>
   </div>

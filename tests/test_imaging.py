@@ -87,6 +87,70 @@ def test_rgb_fs_matches_textbook_floyd_steinberg():
     assert np.array_equal(got, expected)
 
 
+def _reference_commercial(img: np.ndarray, pal: np.ndarray, spread: float, max_err: float) -> np.ndarray:
+    """commercial 의 디더링을 순수 파이썬으로 따로 구현한 기준 (Redmean 거리, 오차 제한, Atkinson 6칸 × spread/8)."""
+    h, w, _ = img.shape
+    buf = img.astype(np.float64).copy()
+    out = np.zeros((h, w), dtype=np.uint8)
+    unit = spread / 8.0
+    for y in range(h):
+        for x in range(w):
+            px = np.clip(buf[y, x], 0, 255)
+            best, bd = 0, 1e30
+            for i, p in enumerate(pal):
+                rm = (px[0] + p[0]) * 0.5
+                d = (2 + rm / 256) * (px[0] - p[0]) ** 2 + 4 * (px[1] - p[1]) ** 2 + (2 + (255 - rm) / 256) * (px[2] - p[2]) ** 2
+                if d < bd:
+                    bd, best = d, i
+            out[y, x] = best
+            err = np.clip(px - pal[best], -max_err, max_err) * unit
+            for dx, dy in ((1, 0), (2, 0), (-1, 1), (0, 1), (1, 1), (0, 2)):
+                xx, yy = x + dx, y + dy
+                if 0 <= xx < w and yy < h:
+                    buf[yy, xx] += err
+    return out
+
+
+def test_commercial_matches_reference_implementation():
+    rng = np.random.default_rng(5)
+    img = rng.integers(0, 256, (20, 27, 3), dtype=np.uint8)
+    got = imaging.quantize(Image.fromarray(img), dither=imaging.DITHER_COMMERCIAL)
+    pal = np.array(palette.CALIBRATED_RGB, dtype=np.float64)
+    expected = _reference_commercial(img, pal, imaging.COMMERCIAL_SPREAD, imaging.COMMERCIAL_MAX_ERROR)
+    assert np.array_equal(got, expected)
+
+
+def test_commercial_palette_colors_and_extremes():
+    for i, rgb in enumerate(palette.CALIBRATED_RGB):
+        idx = imaging.quantize(Image.new("RGB", (30, 30), rgb), dither=imaging.DITHER_COMMERCIAL)
+        assert set(np.unique(idx).tolist()) == {i}, palette.NAMES[i]
+    white = imaging.quantize(Image.new("RGB", (30, 30), (255, 255, 255)), dither=imaging.DITHER_COMMERCIAL)
+    assert set(np.unique(white).tolist()) == {palette.NAMES.index("white")}
+
+
+def test_commercial_ignores_adjustment_sliders():
+    rng = np.random.default_rng(9)
+    img = Image.fromarray(rng.integers(0, 256, (200, 120, 3), dtype=np.uint8))
+    a = imaging.render_indices(img, imaging.RenderParams(dither=imaging.DITHER_COMMERCIAL))
+    b = imaging.render_indices(
+        img, imaging.RenderParams(dither=imaging.DITHER_COMMERCIAL, brightness=1.4, contrast=1.8, saturation=0.3, gamma=1.6, clarity=150, sharpen=250)
+    )
+    assert np.array_equal(a, b)
+
+
+def test_commercial_prepare_fits_palette_lightness_range():
+    """색역 매핑 후 명도는 팔레트의 검정~흰색 범위 안에 있고, 무채색 계조의 순서는 유지된다."""
+    ramp = np.tile(np.arange(0, 256, dtype=np.uint8)[None, :, None], (8, 1, 3))
+    out = imaging.commercial_prepare(Image.fromarray(ramp))
+    assert out.shape == (8, 256, 3) and out.min() >= 0 and out.max() <= 255
+    lab = imaging._rgb_to_lab(out)
+    l_black = float(imaging._rgb_to_lab(np.array(palette.CALIBRATED_RGB[0], float))[0])
+    l_white = float(imaging._rgb_to_lab(np.array(palette.CALIBRATED_RGB[1], float))[0])
+    assert l_white > 99  # 화이트 앵커링: 팔레트의 흰색은 255 근처
+    assert lab[..., 0].min() >= l_black - 1.5 and lab[..., 0].max() <= l_white + 1.5
+    assert np.all(np.diff(lab[0, :, 0]) >= -0.5)
+
+
 def test_rgb_fs_deadzone_only_zeroes_small_channel_values():
     img = np.array([[[5, 11, 12], [13, 200, 0], [255, 100, 11]]], dtype=np.uint8)
     out = imaging.prepare_rgb_fs(Image.fromarray(img))
@@ -115,6 +179,7 @@ def test_rgb_fs_preserves_local_average_color():
 def test_display_palette_follows_dither_mode():
     assert imaging.display_palette(imaging.DITHER_RGB_FS) == palette.PURE_RGB
     assert imaging.display_palette(imaging.DITHER_FS) == palette.DEFAULT_RGB
+    assert imaging.display_palette(imaging.DITHER_COMMERCIAL) == palette.CALIBRATED_RGB
     custom = [(1, 2, 3)] * 6
     assert imaging.display_palette(imaging.DITHER_FS, custom) == custom
     assert imaging.display_palette(imaging.DITHER_RGB_FS, custom) == palette.PURE_RGB  # rgb_fs 는 설정 팔레트를 쓰지 않는다
@@ -129,7 +194,7 @@ def test_render_only_palette_indices_and_deterministic():
     assert np.array_equal(a, b)
 
 
-@pytest.mark.parametrize("dither", [imaging.DITHER_RGB_FS, imaging.DITHER_FS, imaging.DITHER_NONE])
+@pytest.mark.parametrize("dither", [imaging.DITHER_RGB_FS, imaging.DITHER_COMMERCIAL, imaging.DITHER_FS, imaging.DITHER_NONE])
 def test_dither_modes_valid(dither):
     rng = np.random.default_rng(1)
     img = Image.fromarray(rng.integers(0, 256, (400, 300, 3), dtype=np.uint8))
