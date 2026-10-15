@@ -48,10 +48,10 @@ def test_solid_color_maps_to_single_index():
 
 def test_rgb_fs_pure_palette_colors_map_to_themselves():
     """기본 방식(rgb_fs): 순수 RGB 6색을 넣으면 각각 그 색의 인덱스 하나로 나온다."""
-    assert imaging.RenderParams().dither == imaging.DITHER_RGB_FS  # 기본 방식
+    assert imaging.RenderParams().dither == imaging.DITHER_COMMERCIAL  # 기본 방식
     for i, rgb in enumerate(palette.PURE_RGB):
         img = Image.new("RGB", (300, 500), rgb)
-        idx = imaging.render_indices(img, imaging.RenderParams(saturation=1.0))
+        idx = imaging.render_indices(img, imaging.RenderParams(saturation=1.0, dither=imaging.DITHER_RGB_FS))
         assert set(np.unique(idx).tolist()) == {i}, palette.NAMES[i]
 
 

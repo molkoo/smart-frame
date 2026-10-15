@@ -34,7 +34,7 @@ class Photo(Base):
     gamma: Mapped[float] = mapped_column(Float, default=1.0)
     clarity: Mapped[float] = mapped_column(Float, default=0.0)
     sharpen: Mapped[float] = mapped_column(Float, default=0.0)
-    dither: Mapped[str] = mapped_column(String(32), default="rgb_fs")
+    dither: Mapped[str] = mapped_column(String(32), default="commercial")
 
     status: Mapped[str] = mapped_column(String(16), default="draft")  # draft / ready
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)

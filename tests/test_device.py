@@ -139,7 +139,7 @@ def test_reedited_photo_gets_new_etag_and_resends(admin, client):
     token = make_device(admin)["token"]
     anon = device_client(client)
     old = anon.get("/api/v1/device/frame", headers=auth(token)).headers["etag"]
-    admin.put(f"/api/v1/photos/{photo['id']}/render", json={"saturation": 2.0})
+    admin.put(f"/api/v1/photos/{photo['id']}/render", json={"saturation": 2.0, "dither": "rgb_fs"})
     r = anon.get("/api/v1/device/frame", headers=auth(token, **{"If-None-Match": old}))
     assert r.status_code == 200 and r.headers["etag"] != old  # 가드 시간 안이어도 같은 사진의 새 렌더가 내려간다
 

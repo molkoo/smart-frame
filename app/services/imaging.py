@@ -13,7 +13,7 @@ LOGICAL_W, LOGICAL_H = 480, 800  # 세로 거치 기준
 NATIVE_W, NATIVE_H = 800, 480  # 패널 네이티브
 FRAME_BYTES = NATIVE_W * NATIVE_H // 2  # 192,000
 
-DITHER_RGB_FS = "rgb_fs"  # 기본. 순수 RGB 6색 + 표준 Floyd–Steinberg (샘플 결과 이미지를 분석해 맞춘 방식)
+DITHER_RGB_FS = "rgb_fs"  # 순수 RGB 6색 + 표준 Floyd–Steinberg (샘플 결과 이미지를 분석해 맞춘 방식)
 DITHER_COMMERCIAL = "commercial"  # 상용 액자식 5단계 파이프라인 (아래 COMMERCIAL_*). 보정 슬라이더는 쓰지 않는다
 DITHER_FS = "floyd_steinberg"  # 기존 Lab 공간의 부드러운 오차 확산 (실측 근사 팔레트)
 DITHER_NONE = "none"
@@ -60,7 +60,7 @@ class RenderParams:
     gamma: float = 1.0
     clarity: float = 0.0  # 국소 대비(%). 0이면 끔
     sharpen: float = 0.0  # 윤곽 선명화(%). 0이면 끔
-    dither: str = DITHER_RGB_FS
+    dither: str = DITHER_COMMERCIAL  # 기본. 보정 슬라이더 값은 이 방식에서 쓰이지 않는다
 
 
 def center_crop(width: int, height: int) -> Crop:

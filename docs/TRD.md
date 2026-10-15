@@ -286,7 +286,7 @@ smart_frame/
   - `DIFFUSE_STRENGTH = 0.9` — 전체 확산 비율. 낮추면 노이즈↓ 계조↓.
   - `DIFFUSE_CHROMA = 0.5` — a·b(색 성분) 오차 배율. 낮추면 색 점 노이즈↓, 대신 베이지 벽이 회녹색으로 치우칠 수 있다.
   - `DIFFUSE_CLAMP = 50` — 한 픽셀이 넘기는 오차 상한. 누적 값도 Lab 범위로 되돌린다 (없으면 팔레트 밖 색에서 노이즈가 폭주).
-- 선택지: `rgb_fs`(기본) / `commercial` / `floyd_steinberg`(Lab, 이전 방식) / `none`(오차 확산 없이 가장 가까운 색).
+- 선택지: `commercial`(기본) / `rgb_fs`(샘플 재현용) / `floyd_steinberg`(Lab, 이전 방식) / `none`(오차 확산 없이 가장 가까운 색).
 - 검토 후 **채택하지 않은 방식**: Pillow `quantize`(평평한 영역에 덩어리 무늬), sRGB·선형 RGB 공간 확산(색 점 노이즈·색 쏠림), Atkinson(밝은 영역이 완전히 흰색으로 날아가고 피부가 붉게 쏠림).
 - 성능 (개발 PC): 480×800 한 장 디더링 약 0.1초. 프로세스 시작 후 첫 호출은 Numba 컴파일로 약 0.5초 더 걸린다.
 
@@ -310,7 +310,7 @@ smart_frame/
 | gamma | 0.5 ~ 2.0 | 1.0 | 감마 |
 | clarity | 0 ~ 200 | 0 | 입체감 |
 | sharpen | 0 ~ 300 | 0 | 선명도 |
-| dither | `rgb_fs` / `commercial` / `floyd_steinberg` / `none` | `rgb_fs` | 디더링 방식 (`commercial`은 위 슬라이더 값을 무시) |
+| dither | `commercial` / `rgb_fs` / `floyd_steinberg` / `none` | `commercial` | 디더링 방식 (`commercial`은 위 슬라이더 값을 무시) |
 
 > 기본값은 샘플 사진 한 장으로 정한 임시값이다. 실제 패널에서 보며 조정한다 (O3).
 
@@ -745,7 +745,7 @@ WORK_MAX_EDGE=2000
 | O4 | ~~NAS 모델·CPU 아키텍처, Numba·pillow-heif 설치 가능 여부~~ → **해소** (DXP2800 = x86-64, 빌드 확인) | 완료 |
 | O5 | DDNS 도메인, 외부 포트, NPM과 앱 컨테이너의 네트워크 구성(같은 도커 네트워크인지), NPM의 IP | M5 |
 | O6 | 원본 사진 보관 여부 (`KEEP_ORIGINALS`) — NAS 용량과 원본 EXIF(GPS) 보관 문제 | M5 |
-| O7 | `floyd_steinberg`(Lab) 모드에서 베이지 벽이 회녹색으로 치우치는 현상 (`DIFFUSE_CHROMA` 조정). 기본 `rgb_fs`에는 해당 없음 | 패널 연결 후 |
+| O7 | `floyd_steinberg`(Lab) 모드에서 베이지 벽이 회녹색으로 치우치는 현상 (`DIFFUSE_CHROMA` 조정). 기본 `commercial`·`rgb_fs`에는 해당 없음 | 패널 연결 후 |
 
 ---
 

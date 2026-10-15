@@ -115,7 +115,7 @@ $("#dither").addEventListener("change", () => { syncMode(); schedulePreview(); }
 
 $("#reset").addEventListener("click", () => {
   setSliders(Object.fromEntries(SLIDERS.map((s) => [s.key, s.def])));
-  $("#dither").value = "rgb_fs";
+  $("#dither").value = "commercial";
   syncMode();
   const W = photo.src_width, H = photo.src_height;
   const w = Math.min(W, H * 0.6), h = w / 0.6;  // 가장 큰 3:5 영역을 가운데에

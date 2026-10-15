@@ -27,7 +27,7 @@ class RenderIn(BaseModel):
     clarity: float = Field(0.0, ge=0, le=200)
     sharpen: float = Field(0.0, ge=0, le=300)
     # rgb_fs: 순수 RGB 6색 + 표준 Floyd–Steinberg(기본), commercial: 상용 액자식 파이프라인(슬라이더 무시), floyd_steinberg: Lab 공간 부드러운 확산(기존), none: 확산 없음
-    dither: Literal["rgb_fs", "commercial", "floyd_steinberg", "none"] = "rgb_fs"
+    dither: Literal["commercial", "rgb_fs", "floyd_steinberg", "none"] = "commercial"
 
 
 class PhotoOut(BaseModel):
