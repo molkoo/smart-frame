@@ -22,10 +22,10 @@ def _font(bold: bool, size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(str(FONT_DIR / ("PretendardBold.otf" if bold else "PretendardRegular.otf")), size)
 
 
-def _sun(d, cx, cy, r):
+def _sun(d, cx, cy, r, ray=(7, 16)):
     for k in range(8):
         a = k * np.pi / 4
-        d.line([(cx + np.cos(a) * (r + 7), cy + np.sin(a) * (r + 7)), (cx + np.cos(a) * (r + 16), cy + np.sin(a) * (r + 16))], fill=YELLOW, width=5)
+        d.line([(cx + np.cos(a) * (r + ray[0]), cy + np.sin(a) * (r + ray[0])), (cx + np.cos(a) * (r + ray[1]), cy + np.sin(a) * (r + ray[1]))], fill=YELLOW, width=5)
     d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=YELLOW, outline=BLACK, width=3)
 
 
@@ -41,8 +41,8 @@ def _icon(d, kind: str, x: int, y: int) -> None:
     if kind == "clear":
         _sun(d, x + 40, y + 36, 22)
     elif kind == "partly":
-        _sun(d, x + 36, y + 26, 17)
-        _cloud(d, x + 12, y + 26, 0.9)
+        _sun(d, x + 34, y + 32, 15, ray=(5, 12))  # 광선이 띠 위쪽에서 잘리지 않게 아래로 내리고 짧게
+        _cloud(d, x + 8, y + 30, 0.8)  # 오른쪽의 큰 기온 글자와 겹치지 않게 작게
     elif kind == "cloud":
         _cloud(d, x, y + 10, 1.0)
     elif kind == "fog":
@@ -92,9 +92,14 @@ def draw(w: weather.WeatherData, width: int, height: int) -> Image.Image:
             color = GRADE_COLORS[level]
             d.text((rx + 76, y + 15), f"{v}", font=_font(True, 28), fill=color, anchor="lm")
             vw = d.textlength(f"{v}", font=_font(True, 28))
-            d.text((rx + 76 + vw + 2, y + 20), "㎍/㎥", font=_font(False, 10), fill=BLACK, anchor="lm")
             name = _grade_name(level)
-            d.text((width - 12, y + 15), name, font=_font(True, 18 if len(name) <= 2 else 15), fill=color, anchor="rm")
+            nf = _font(True, 18 if len(name) <= 2 else 14)
+            name_x = width - 12 - d.textlength(name, font=nf)
+            unit_x = rx + 76 + vw + 2
+            unit_w = d.textlength("㎍/㎥", font=_font(False, 10))
+            if unit_x + unit_w + 4 <= name_x:  # 자리가 모자라면(예: 세 자리 + 매우나쁨) 단위를 뺀다
+                d.text((unit_x, y + 20), "㎍/㎥", font=_font(False, 10), fill=BLACK, anchor="lm")
+            d.text((width - 12, y + 15), name, font=nf, fill=color, anchor="rm")
         for k in range(4):  # 현재 등급까지 칠한 4칸 게이지
             x0 = rx + k * (seg + 4)
             if k <= level:
