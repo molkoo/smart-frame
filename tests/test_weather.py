@@ -178,3 +178,108 @@ def test_crop_ratio_is_enforced_with_mat(mat_env, admin):
     assert ok.status_code == 200
     bad = admin.put(f"/api/v1/photos/{p['id']}/render", json={"crop": {"x": 0.1, "y": 0.0, "w": 0.6, "h": 1.0}})
     assert bad.status_code == 400
+
+
+# ── 공공데이터포털 (기상청 + 에어코리아) ───────────────────────
+def _mock_client(handler) -> "httpx.Client":
+    import httpx
+
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def _ok(items):
+    import httpx
+
+    return httpx.Response(200, json={"response": {"header": {"resultCode": "00"}, "body": {"items": items}}})
+
+
+def test_kma_grid_matches_known_cities():
+    from app.services import publicdata
+
+    assert publicdata.to_grid(37.5665, 126.9780) == (60, 127)  # 서울시청
+    assert publicdata.to_grid(35.1796, 129.0756) == (98, 76)  # 부산
+
+
+def test_service_key_accepts_encoded_form():
+    from app.services import publicdata
+
+    assert publicdata.service_key(cfg(data_go_kr_key=" ab%2Fc%3D%3D ")) == "ab/c=="
+
+
+def test_kma_base_times():
+    from datetime import datetime
+
+    from app.services import publicdata as p
+
+    n = datetime(2026, 10, 26, 13, 5)
+    assert p._ncst_base(n) == datetime(2026, 10, 26, 12, 0)  # 13:10 이전엔 12시 자료
+    assert p._ufcst_base(n) == datetime(2026, 10, 26, 12, 30)
+    assert p._vilage_base(n) == datetime(2026, 10, 26, 2, 0)
+    assert p._vilage_base(datetime(2026, 10, 26, 1, 0)) == datetime(2026, 10, 25, 23, 0)
+
+
+@pytest.mark.parametrize(
+    "kma,expect",
+    [
+        ({"pty": 0, "sky": 1}, ("맑음", "clear")),
+        ({"pty": 0, "sky": 3}, ("구름 많음", "partly")),
+        ({"pty": 0, "sky": 4}, ("흐림", "cloud")),
+        ({"pty": 0, "sky": 4, "lgt": True}, ("뇌우", "storm")),
+        ({"pty": 1, "sky": 4}, ("비", "rain")),
+        ({"pty": 3, "sky": 4}, ("눈", "snow")),
+        ({"pty": 0}, ("", "cloud")),  # 초단기예보를 못 받았을 때
+    ],
+)
+def test_kma_condition_mapping(kma, expect):
+    from datetime import datetime
+
+    from app.services import publicdata
+
+    d = publicdata.build({"temp": 18.6, "when": datetime(2026, 10, 26, 13), "TMN": 12.0, "TMX": 22.0, **kma}, {"pm10": 20, "pm25": None})
+    assert (d.cond, d.icon) == expect
+    assert (d.temp, d.lo, d.hi, d.pm10, d.pm25, d.when) == (19, 12, 22, 20, None, "2026/10/26 13:00 기준")
+
+
+def test_kma_build_without_minmax_uses_current_temp():
+    from datetime import datetime
+
+    from app.services import publicdata
+
+    d = publicdata.build({"temp": 5.2, "pty": 0, "sky": 1, "when": datetime(2026, 1, 1, 7), "TMX": 3.0}, None)
+    assert (d.lo, d.hi, d.pm10) == (5, 5, None)  # 최고가 현재보다 낮게 오면 현재 기온으로 맞춘다
+
+
+def test_air_takes_latest_valid_value_per_field():
+    from app.services import publicdata
+
+    items = [{"pm10Value": "-", "pm25Value": "9"}, {"pm10Value": "21", "pm25Value": "7"}]
+    assert publicdata.fetch_air(_mock_client(lambda r: _ok(items)), "k", "당동") == {"pm10": 21, "pm25": 9}
+
+
+def test_nearest_station_by_coordinates(monkeypatch):
+    from app.services import publicdata
+
+    st = (("먼곳", 35.1, 129.0), ("당동", 37.35, 126.95), ("종로구", 37.57, 127.0))
+    monkeypatch.setattr(publicdata, "_all_stations", lambda key: st)
+    assert publicdata.nearest_station("k", 37.3447, 126.9683) == "당동"
+    assert publicdata.station_name(cfg(air_station="산본동")) == "산본동"  # 이름을 직접 주면 그대로
+
+
+def test_api_error_does_not_leak_service_key():
+    import httpx
+
+    from app.services import publicdata
+
+    c = _mock_client(lambda r: httpx.Response(403, json={}))
+    with pytest.raises(ValueError) as e:
+        publicdata.fetch_air(c, "SECRET-KEY", "당동")
+    assert "SECRET-KEY" not in str(e.value) and "403" in str(e.value)
+
+
+def test_fetch_uses_public_data_only_with_key(monkeypatch):
+    from app.services import publicdata
+
+    monkeypatch.setattr(weather, "fetch_open_meteo", lambda s: "open-meteo")
+    monkeypatch.setattr(publicdata, "fetch", lambda s: "kma")
+    assert weather.fetch(cfg()) == "open-meteo"
+    assert weather.fetch(cfg(data_go_kr_key="k")) == "kma"

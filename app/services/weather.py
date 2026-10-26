@@ -79,6 +79,15 @@ def parse(forecast: dict, air: dict | None) -> WeatherData:
 
 
 def fetch(settings: Settings) -> WeatherData:
+    """공공데이터포털 키가 있으면 기상청 + 에어코리아, 없으면 Open-Meteo."""
+    if settings.data_go_kr_key.strip():
+        from . import publicdata
+
+        return publicdata.fetch(settings)
+    return fetch_open_meteo(settings)
+
+
+def fetch_open_meteo(settings: Settings) -> WeatherData:
     loc = {"latitude": settings.weather_lat, "longitude": settings.weather_lon, "timezone": settings.tz}
     with httpx.Client(timeout=TIMEOUT_SEC) as c:
         fc = c.get(FORECAST_URL, params={

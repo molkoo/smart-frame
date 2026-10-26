@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     weather_lat: float = 37.5665  # 기본: 서울
     weather_lon: float = 126.9780
     weather_refresh_min: int = 30  # 이 시간마다 새로 받는다 (실패하면 이전 값 유지)
+    # 공공데이터포털 서비스 키(기상청 단기예보 + 에어코리아 대기오염정보). 비우면 Open-Meteo 를 쓴다
+    data_go_kr_key: str = ""
+    # 에어코리아 측정소 이름. 비우면 WEATHER_LAT/LON 에서 가장 가까운 측정소(측정소정보 서비스 활용 신청 필요)
+    air_station: str = ""
     dither_palette: str = ""  # 'r,g,b;...' 6개. 비우면 기본 팔레트 (실측값으로 교체)
 
     default_refresh_times: str = "07:00,18:00"
