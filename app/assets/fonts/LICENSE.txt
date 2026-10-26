@@ -1,0 +1,3 @@
+Pretendard (https://github.com/orioncactus/pretendard) is licensed under the SIL Open Font License 1.1
+(https://openfontlicense.org). Copyright (c) 2021 Kil Hyung-jin, with Reserved Font Name Pretendard;
+it includes Inter (c) The Inter Project Authors and Source Han Sans (c) Adobe.

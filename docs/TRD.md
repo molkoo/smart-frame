@@ -243,14 +243,25 @@ smart_frame/
 2. 디코딩 → `ImageOps.exif_transpose` → RGB 변환 (투명 PNG는 흰 배경에 합성). HEIC는 `pillow-heif`가 디코딩할 때 EXIF 회전을 이미 적용하므로 이중 회전되지 않는다.
 3. 편집용 축소본(`work/`, 긴 변 2000px, JPEG q90, EXIF 미포함)과 썸네일 생성. 이후 모든 미리보기·렌더는 **축소본에서** 수행한다.
    - **메모리 절감**: JPEG/MPO는 긴 변이 `WORK_MAX_EDGE`보다 클 때 `draft`로 처음부터 줄여서 디코딩하고(DCT 스케일링), 풀 해상도 중간 복사본을 만들지 않는다. 이 처리가 없던 때는 50MP JPEG 업로드가 512MB 한도에서 메모리 부족으로 죽었다. HEIC·PNG·WebP는 `draft`를 쓸 수 없어 풀 해상도로 디코딩한다 (§8.1의 메모리 실측 참고).
-4. 중앙 3:5 크롭과 전역 기본 보정값으로 `Photo(status=draft)` 생성 → 편집 화면으로 이동. `auto_render=true`면 바로 `ready`로 저장한다.
+4. 사진 영역 비율(매트·날씨 없으면 3:5, 아래 "화면 배치")의 중앙 크롭과 전역 기본 보정값으로 `Photo(status=draft)` 생성 → 편집 화면으로 이동. `auto_render=true`면 바로 `ready`로 저장한다.
 5. 여러 장 업로드 중 하나라도 거부되면 이번 요청의 사진을 모두 만들지 않는다.
+
+**화면 배치 (`services/layout.py`)**
+- 논리 480×800 픽셀, 1px = 0.204mm (패널 97.92×163.2mm). 매트 개구부(보이는 창) = `FRAME_MM` − 2×`MAT_MM`, 화면 정중앙. 5x7 inch(127×177.8mm) + 매트 20mm면 86.9×137.7mm (426×675px). `FRAME_MM`을 비우면 창이 패널 전체다.
+- `WEATHER_ENABLED`이면 창 아래쪽 `WEATHER_AREA_MM`(25mm = 123px)이 날씨 띠, 그 위에 10px 여백, 나머지가 사진이다. 사진은 가로:세로 3:4이고(창보다 좁으면 가운데, 좌우는 흰색) 편집 화면의 크롭 박스 비율이 이것이다 (`PhotoOut.crop_ratio`). 사진이 200px보다 작아질 만큼 띠가 크면 날씨를 끈다.
+- 창 밖(매트 아래)은 모두 흰색이다. 이전에 저장한 사진은 크롭이 3:5로 저장돼 있으므로 다시 저장해야 새 배치에 맞는다.
+
+**날씨 띠 (`services/weather.py`, `weatherstrip.py`)**
+- Open-Meteo(키 불필요)에서 현재 기온·날씨 코드·오늘 최저/최고와 PM10·PM2.5를 받는다. 미세먼지는 관측소 실측이 아니라 대기질 모델 값이다. 등급은 환경부 기준 (PM10 30/80/150, PM2.5 15/35/75).
+- 서버 메모리에 `WEATHER_REFRESH_MIN`(30분) 동안 캐시한다. 요청 시간 제한 4초, 실패하면 5분간 재시도하지 않고 이전 값을 쓰며, 6시간이 넘으면 값을 버린다.
+- 띠는 디더링하지 않고 6색으로 직접 그린다. 글자는 Pretendard(SIL OFL, `app/assets/fonts`) 1비트(안티앨리어싱 없음). 미세먼지는 테두리 없이 등급 색 글자 + 4칸 게이지.
+- 저장 시 사진 층(띠 자리는 흰색)을 `rendered/{id}.idx.npz`에 따로 두고, 기기가 호출할 때 그 위에 지금 날씨로 띠를 그려 내려준다 (그리기 약 25ms). ETag = sha256(사진 etag + 날씨 값)이라 날씨가 바뀌면 화면이 다시 그려지고 같으면 304다. 날씨를 못 받으면 저장 시점에 만든 `.bin`을 그대로 내려준다. `.idx.npz`가 없는 사진(이전에 저장한 것)은 `.bin` 그대로다.
 
 **렌더 (미리보기·저장 공통, `imaging.render_indices`)**
 ```
 축소본
- → 크롭 (정규화 좌표 x,y,w,h ∈ [0,1], 비율 3:5 ±2% 강제)
- → 리사이즈 480×800 (LANCZOS)
+ → 크롭 (정규화 좌표 x,y,w,h ∈ [0,1], 비율은 사진 영역 비율 ±0.02 강제. 매트·날씨 없으면 3:5)
+ → 리사이즈 사진 영역 크기 (LANCZOS). 영역 밖은 흰색
  → 보정: 밝기 → 대비 → 채도 → 감마
  → 입체감(clarity): 반경 25px 큰 unsharp  → 선명도(sharpen): 반경 1.2px, threshold 2 unsharp
  → 6색 팔레트 양자화 + 디더링 (기본 rgb_fs: 순수 RGB 공간)  ← 미리보기는 여기서 PNG 반환
@@ -653,6 +664,15 @@ SESSION_COOKIE_SECURE=         # 비움(기본)=요청별 자동(HTTPS 요청에
 
 ROTATION=90                    # 90 또는 270. 바꾸면 저장된 사진을 모두 다시 렌더해야 한다
 DITHER_PALETTE=                # 'r,g,b;r,g,b;…' 6개. 비우면 근사 실측 팔레트(§2.1)
+# 액자(매트 포함) 바깥 크기(mm)와 매트가 사방에서 가리는 폭. 보이는 창 = 액자 - 2 x 매트, 화면 정중앙. 5x7 inch = 127x177.8. FRAME_MM 을 비우면 매트 없음(패널 전체)
+FRAME_MM=127x177.8
+MAT_MM=20
+# 보이는 창 아래에 날씨·미세먼지 띠를 붙인다 (Open-Meteo, API 키 불필요, NAS 가 인터넷에 나갈 수 있어야 한다)
+WEATHER_ENABLED=true
+WEATHER_AREA_MM=25
+WEATHER_LAT=37.5665
+WEATHER_LON=126.9780
+WEATHER_REFRESH_MIN=30
 
 DEFAULT_REFRESH_TIMES=07:00,18:00
 MIN_ADVANCE_SEC=600            # 이 시간 안의 재호출은 같은 사진 (0이면 호출마다 새 사진)

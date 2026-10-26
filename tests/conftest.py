@@ -20,6 +20,8 @@ def settings_env(tmp_path, monkeypatch):
     monkeypatch.setenv("SESSION_SECRET", "test-secret")
     monkeypatch.setenv("LOGIN_FAIL_DELAY_SEC", "0")
     monkeypatch.setenv("MAX_UPLOAD_MB", "1")
+    monkeypatch.setenv("FRAME_MM", "")  # 기존 테스트는 매트·날씨 없는 전체 화면 3:5 기준
+    monkeypatch.setenv("WEATHER_ENABLED", "false")
     get_settings.cache_clear()
     db.reset_engine()
     login_limiter.reset()

@@ -40,6 +40,16 @@ class Settings(BaseSettings):
 
     # 디스플레이
     rotation: int = 90  # 90 또는 270 (TRD O2, 거치 후 확정)
+    # 액자(매트 포함) 바깥 크기 "가로x세로"(mm)와 매트가 사방에서 가리는 폭. 보이는 창 = 액자 - 2 × 매트, 화면 정중앙.
+    # 5x7 inch = 127x177.8. frame_mm 를 비우면 매트 없음(패널 전체 3:5)
+    frame_mm: str = "127x177.8"
+    mat_mm: float = 20.0
+    # 보이는 창 아래쪽에 날씨·미세먼지 띠를 붙인다 (Open-Meteo, 키 불필요). 높이는 mm
+    weather_enabled: bool = True
+    weather_area_mm: float = 25.0
+    weather_lat: float = 37.5665  # 기본: 서울
+    weather_lon: float = 126.9780
+    weather_refresh_min: int = 30  # 이 시간마다 새로 받는다 (실패하면 이전 값 유지)
     dither_palette: str = ""  # 'r,g,b;...' 6개. 비우면 기본 팔레트 (실측값으로 교체)
 
     default_refresh_times: str = "07:00,18:00"

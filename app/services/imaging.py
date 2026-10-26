@@ -61,11 +61,12 @@ class RenderParams:
     clarity: float = 0.0  # 국소 대비(%). 0이면 끔
     sharpen: float = 0.0  # 윤곽 선명화(%). 0이면 끔
     dither: str = DITHER_COMMERCIAL  # 기본. 보정 슬라이더 값은 이 방식에서 쓰이지 않는다
+    rect: tuple[int, int, int, int] | None = None  # 사진을 놓을 영역 (x, y, w, h). 바깥은 흰색. 없으면 전체 화면
 
 
-def center_crop(width: int, height: int) -> Crop:
-    """원본에서 3:5 비율로 가장 크게 잘라낸 중앙 영역."""
-    target = LOGICAL_W / LOGICAL_H
+def center_crop(width: int, height: int, ratio: float | None = None) -> Crop:
+    """원본에서 ratio(가로/세로, 기본 3:5)로 가장 크게 잘라낸 중앙 영역."""
+    target = ratio or LOGICAL_W / LOGICAL_H
     if width / height > target:  # 가로가 넓음 → 좌우를 자름
         w = height * target / width
         return Crop((1 - w) / 2, 0.0, w, 1.0)
@@ -368,14 +369,21 @@ def render_indices(
     """원본(또는 축소본) → 논리 해상도(480×800) 6색 인덱스 배열."""
     p = params or RenderParams()
     img = src.convert("RGB")
-    img = _apply_crop(img, p.crop or center_crop(img.width, img.height))
-    img = img.resize((LOGICAL_W, LOGICAL_H), Image.Resampling.LANCZOS)
+    rx, ry, rw, rh = p.rect or (0, 0, LOGICAL_W, LOGICAL_H)
+    img = _apply_crop(img, p.crop or center_crop(img.width, img.height, rw / rh))
+    img = img.resize((rw, rh), Image.Resampling.LANCZOS)
     if p.dither == DITHER_COMMERCIAL:
         # 자체 파이프라인을 쓰고, 편집 화면의 보정 슬라이더(밝기·대비·채도·감마·입체감·선명도)는 무시한다
         prepared = commercial_prepare(img, rgb)
-        return quantize(Image.fromarray(np.round(prepared).astype(np.uint8)), rgb, p.dither)
-    img = _adjust(img, p)
-    return quantize(img, rgb, p.dither)
+        idx = quantize(Image.fromarray(np.round(prepared).astype(np.uint8)), rgb, p.dither)
+    else:
+        idx = quantize(_adjust(img, p), rgb, p.dither)
+    if (rw, rh) == (LOGICAL_W, LOGICAL_H):
+        return idx
+    # 영역 밖(매트 아래, 날씨 띠 자리)은 흰색
+    full = np.full((LOGICAL_H, LOGICAL_W), palette.NAMES.index("white"), dtype=idx.dtype)
+    full[ry : ry + rh, rx : rx + rw] = idx
+    return full
 
 
 def display_palette(dither: str, configured: list[tuple[int, int, int]] | None = None) -> list[tuple[int, int, int]]:

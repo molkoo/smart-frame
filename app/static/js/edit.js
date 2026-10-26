@@ -84,7 +84,7 @@ async function preview() {
 function startCropper() {
   const W = photo.src_width, H = photo.src_height, c = photo.crop;
   cropper = new Cropper(cropImg, {
-    aspectRatio: 3 / 5,
+    aspectRatio: photo.crop_ratio,
     viewMode: 1,
     dragMode: "move",
     autoCropArea: 1,
@@ -118,7 +118,8 @@ $("#reset").addEventListener("click", () => {
   $("#dither").value = "commercial";
   syncMode();
   const W = photo.src_width, H = photo.src_height;
-  const w = Math.min(W, H * 0.6), h = w / 0.6;  // 가장 큰 3:5 영역을 가운데에
+  const r = photo.crop_ratio;
+  const w = Math.min(W, H * r), h = w / r;  // 가장 큰 사진 영역 비율을 가운데에
   cropper.setData({ x: (W - w) / 2, y: (H - h) / 2, width: w, height: h });
   schedulePreview();
 });

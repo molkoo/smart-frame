@@ -10,6 +10,7 @@ _KINDS = {
     "thumb": ("thumbs", ".jpg"),
     "frame": ("rendered", ".bin"),  # 패널용 raw
     "preview": ("rendered", ".png"),  # 6색 미리보기
+    "layer": ("rendered", ".idx.npz"),  # 날씨 띠를 얹기 전 6색 인덱스(480×800). 없으면 띠 없이 .bin 그대로 서빙
 }
 
 

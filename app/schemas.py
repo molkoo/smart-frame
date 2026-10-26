@@ -36,6 +36,7 @@ class PhotoOut(BaseModel):
     src_width: int
     src_height: int
     crop: CropIn
+    crop_ratio: float  # 크롭 영역의 가로/세로 (사진 영역 비율)
     brightness: float
     contrast: float
     saturation: float

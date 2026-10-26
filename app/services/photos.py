@@ -4,6 +4,8 @@ import hashlib
 import io
 import math
 
+import numpy as np
+
 from pillow_heif import register_heif_opener
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy.orm import Session
@@ -12,14 +14,14 @@ from ..config import Settings
 from ..errors import ApiError
 from ..models import Photo, new_id
 from ..schemas import RenderIn
-from . import imaging, palette, storage
+from . import imaging, layout, palette, storage, weather, weatherstrip
 
 register_heif_opener()  # 아이폰 HEIC/HEIF. 디코딩 시 EXIF 회전이 이미 적용되므로 exif_transpose 와 겹쳐도 안전
 
 # Pillow 가 인식한 포맷 이름 → 원본 보관 확장자. 아이폰 JPEG 는 MPO 로 인식되는 경우가 있다.
 ALLOWED_FORMATS = {"JPEG": ".jpg", "MPO": ".jpg", "PNG": ".png", "WEBP": ".webp", "HEIF": ".heic"}
 THUMB_EDGE = 360
-CROP_RATIO_TOLERANCE = 0.02  # 3:5 비율 허용 오차 (좌표 반올림 흡수)
+CROP_RATIO_TOLERANCE = 0.02  # 사진 영역(매트 창 안, 기본 3:5) 비율 허용 오차 (좌표 반올림 흡수)
 
 
 def _to_rgb(im: Image.Image) -> Image.Image:
@@ -64,7 +66,7 @@ def ingest(settings: Settings, db: Session, filename: str, data: bytes) -> Photo
     thumb.thumbnail((THUMB_EDGE, THUMB_EDGE), Image.Resampling.LANCZOS)
 
     photo_id = new_id()
-    crop = imaging.center_crop(work.width, work.height)
+    crop = imaging.center_crop(work.width, work.height, layout.compute(settings).photo_ratio)
     photo = Photo(
         id=photo_id,
         original_filename=(filename or "photo")[:255],
@@ -95,43 +97,81 @@ def params_of(photo: Photo) -> RenderIn:
     )
 
 
-def validate_crop(req: RenderIn, src_w: int, src_h: int) -> imaging.Crop:
-    """요청 크롭을 검증한다. 없으면 중앙 3:5."""
+def validate_crop(req: RenderIn, src_w: int, src_h: int, ratio: float) -> imaging.Crop:
+    """요청 크롭을 검증한다. 없으면 사진 영역 비율의 중앙."""
     if req.crop is None:
-        return imaging.center_crop(src_w, src_h)
+        return imaging.center_crop(src_w, src_h, ratio)
     c = req.crop
     if c.x + c.w > 1 + 1e-6 or c.y + c.h > 1 + 1e-6:
         raise ApiError(400, "INVALID_CROP", "crop exceeds image bounds")
-    ratio = (c.w * src_w) / (c.h * src_h)
-    if abs(ratio - imaging.LOGICAL_W / imaging.LOGICAL_H) > CROP_RATIO_TOLERANCE:
-        raise ApiError(400, "INVALID_CROP", "crop ratio must be 3:5")
+    actual = (c.w * src_w) / (c.h * src_h)
+    if abs(actual - ratio) > CROP_RATIO_TOLERANCE:
+        raise ApiError(400, "INVALID_CROP", f"crop ratio must be {ratio:.3f} (width/height)")
     return imaging.Crop(c.x, c.y, c.w, c.h)
 
 
 def render(settings: Settings, photo: Photo, req: RenderIn):
-    """work 이미지 → 6색 인덱스 (논리 480×800)."""
+    """work 이미지 → 6색 인덱스 (논리 480×800). 날씨 띠 자리는 비어 있다(흰색)."""
     work_file = storage.photo_path(settings, "work", photo.id)
     if not work_file.exists():
         raise ApiError(404, "NOT_FOUND", "photo files are missing")
-    crop = validate_crop(req, photo.src_width, photo.src_height)
+    lay = layout.compute(settings)
+    crop = validate_crop(req, photo.src_width, photo.src_height, lay.photo_ratio)
     params = imaging.RenderParams(
         crop=crop, brightness=req.brightness, contrast=req.contrast, saturation=req.saturation,
-        gamma=req.gamma, clarity=req.clarity, sharpen=req.sharpen, dither=req.dither,
+        gamma=req.gamma, clarity=req.clarity, sharpen=req.sharpen, dither=req.dither, rect=lay.photo,
     )
     with Image.open(work_file) as work:
         work.load()
         return imaging.render_indices(work, params, palette.parse_palette(settings.dither_palette))
 
 
+def compose(settings: Settings, layer: np.ndarray, data: weather.WeatherData | None) -> np.ndarray:
+    """사진 층 위에 날씨 띠를 얹는다. 띠가 없는 배치이거나 날씨 값이 없으면 그대로 돌려준다."""
+    strip = layout.compute(settings).strip
+    if strip is None or data is None:
+        return layer
+    x, y, w, h = strip
+    out = layer.copy()
+    out[y : y + h, x : x + w] = weatherstrip.render(data, w, h)
+    return out
+
+
+def compose_current(settings: Settings, layer: np.ndarray) -> np.ndarray:
+    """지금 날씨로 만든 화면 (미리보기·저장용)."""
+    return compose(settings, layer, weather.get_weather(settings))
+
+
+def save_layer(settings: Settings, photo_id: str, layer: np.ndarray | None) -> None:
+    """날씨 띠를 얹기 전 사진 층을 저장한다. 날씨 띠가 없는 배치이면 이전 파일도 지운다."""
+    path = storage.photo_path(settings, "layer", photo_id)
+    if layer is None:
+        path.unlink(missing_ok=True)
+        return
+    buf = io.BytesIO()
+    np.savez_compressed(buf, idx=layer)
+    storage.write_atomic(path, buf.getvalue())
+
+
+def load_layer(settings: Settings, photo_id: str) -> np.ndarray | None:
+    path = storage.photo_path(settings, "layer", photo_id)
+    if not path.exists():
+        return None
+    with np.load(path) as z:
+        return z["idx"]
+
+
 def save_render(settings: Settings, db: Session, photo: Photo, req: RenderIn) -> Photo:
     """최종 렌더를 저장하고 photo 를 ready 로 만든다."""
-    idx = render(settings, photo, req)
+    layer = render(settings, photo, req)
+    idx = compose_current(settings, layer)
     rgb = imaging.display_palette(req.dither, palette.parse_palette(settings.dither_palette))
     frame = imaging.pack_frame(idx, settings.rotation)
     storage.write_atomic(storage.photo_path(settings, "frame", photo.id), frame)
     storage.write_atomic(storage.photo_path(settings, "preview", photo.id), imaging.preview_png(idx, rgb))
+    save_layer(settings, photo.id, layer if layout.compute(settings).strip else None)
 
-    c = validate_crop(req, photo.src_width, photo.src_height)
+    c = validate_crop(req, photo.src_width, photo.src_height, layout.compute(settings).photo_ratio)
     photo.crop_x, photo.crop_y, photo.crop_w, photo.crop_h = c.x, c.y, c.w, c.h
     photo.brightness, photo.contrast, photo.saturation, photo.gamma = (
         req.brightness, req.contrast, req.saturation, req.gamma,

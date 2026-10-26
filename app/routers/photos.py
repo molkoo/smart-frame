@@ -4,18 +4,20 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse, Response
 from sqlalchemy import func, select
 
+from ..config import get_settings
 from ..db import DbSession
 from ..errors import ApiError
 from ..models import Photo
 from ..schemas import CropIn, PhotoOut, PhotoPage, PhotoPatch, RenderIn
 from ..security import AdminOnly, SettingsDep
-from ..services import imaging, palette, photos as photo_service, storage
+from ..services import imaging, layout, palette, photos as photo_service, storage
 
 router = APIRouter(prefix="/api/v1/photos", tags=["photos"], dependencies=[AdminOnly])
 
 
 def to_out(p: Photo) -> PhotoOut:
     return PhotoOut(
+        crop_ratio=layout.compute(get_settings()).photo_ratio,
         id=p.id, original_filename=p.original_filename, src_width=p.src_width, src_height=p.src_height,
         crop=CropIn(x=p.crop_x, y=p.crop_y, w=p.crop_w, h=p.crop_h),
         brightness=p.brightness, contrast=p.contrast, saturation=p.saturation, gamma=p.gamma,
@@ -90,7 +92,7 @@ def get_one(photo_id: str, db: DbSession) -> PhotoOut:
 def preview(photo_id: str, body: RenderIn, db: DbSession, settings: SettingsDep) -> Response:
     """저장하지 않고 480×800 6색 미리보기 PNG 를 반환한다."""
     photo = get_photo(db, photo_id)
-    idx = photo_service.render(settings, photo, body)
+    idx = photo_service.compose_current(settings, photo_service.render(settings, photo, body))
     rgb = imaging.display_palette(body.dither, palette.parse_palette(settings.dither_palette))
     png = imaging.preview_png(idx, rgb)
     return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
