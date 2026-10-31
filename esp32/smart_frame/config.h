@@ -19,7 +19,15 @@
 // 1: deep sleep 대신 깨어 있다가, 시리얼 모니터에 n 을 입력하거나 BOOT 버튼을 누르면 서버를 다시 호출해
 //    다음 사진을 표시한다. 배터리/실사용에서는 반드시 0.
 // 서버가 10분 안의 재호출에는 같은 사진을 주므로, 호출마다 사진을 바꾸려면 서버 .env 에 MIN_ADVANCE_SEC=0
-#define DEV_MODE 1
+#define DEV_MODE 0
+
+// ---- 깨우기 버튼 (VCC / GND / OUT 3핀 버튼 모듈) ----
+// deep sleep 중에 누르면 깨어나 리셋(EN)을 눌렀을 때처럼 처음부터 실행해서 서버를 호출한다.
+// WAKE_BUTTON_PIN: OUT 을 연결한 GPIO. RTC 지원 핀(ESP32-S3: GPIO 0~21)이어야 한다. -1 이면 사용 안 함
+// WAKE_BUTTON_ACTIVE_LEVEL: 누르고 있을 때 OUT 의 레벨. 0 = 누르면 LOW (KY-004 같은 모듈), 1 = 누르면 HIGH (터치/일부 모듈)
+//   극성이 반대로 설정되어 있으면(대기 중에 이미 active 레벨) 계속 깨어나는 것을 막으려고 시리얼에 경고를 찍고 깨우기를 끈다.
+#define WAKE_BUTTON_PIN          21
+#define WAKE_BUTTON_ACTIVE_LEVEL 1  // 이 모듈은 대기 중 LOW, 누르면 HIGH (로그로 확인)
 
 // ---- 패널 핀 (N16R8: GPIO 26~37 은 플래시/옥타 PSRAM 이 쓰므로 피한다) ----
 #define PIN_EPD_SCK    12

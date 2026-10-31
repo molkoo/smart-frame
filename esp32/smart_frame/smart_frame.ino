@@ -6,6 +6,7 @@
 #include <Preferences.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
+#include <driver/rtc_io.h>
 #include <sys/time.h>
 
 #include "config.h"
@@ -33,13 +34,47 @@ struct FrameResult {
 
 // ---------- 유틸 ----------
 
+#if WAKE_BUTTON_PIN >= 0
+bool wakeButtonPressed() { return digitalRead(WAKE_BUTTON_PIN) == WAKE_BUTTON_ACTIVE_LEVEL; }
+
+// deep sleep 중 버튼으로 깨어나게 설정한다. 대기 상태에서 이미 active 레벨이면(극성 반대, 배선 불량, 버튼 눌림 유지)
+// 깨우자마자 다시 깨어나는 반복이 되므로 깨우기를 켜지 않는다.
+void enableWakeButton() {
+  pinMode(WAKE_BUTTON_PIN, WAKE_BUTTON_ACTIVE_LEVEL == 0 ? INPUT_PULLUP : INPUT_PULLDOWN);
+  uint32_t t0 = millis();
+  while (wakeButtonPressed() && millis() - t0 < 3000) delay(10);  // 눌러 둔 손을 뗄 때까지 잠깐 기다린다
+  if (wakeButtonPressed()) {
+    Serial.printf("[btn] GPIO%d 가 대기 중에 이미 %s 입니다. 극성(WAKE_BUTTON_ACTIVE_LEVEL)이나 배선을 확인하세요. 버튼 깨우기 끔\n",
+                  WAKE_BUTTON_PIN, WAKE_BUTTON_ACTIVE_LEVEL ? "HIGH" : "LOW");
+    return;
+  }
+  esp_sleep_enable_ext0_wakeup((gpio_num_t)WAKE_BUTTON_PIN, WAKE_BUTTON_ACTIVE_LEVEL);
+  if (WAKE_BUTTON_ACTIVE_LEVEL == 0) {  // deep sleep 중에도 대기 레벨을 유지하는 내부 풀업/풀다운
+    rtc_gpio_pullup_en((gpio_num_t)WAKE_BUTTON_PIN);
+    rtc_gpio_pulldown_dis((gpio_num_t)WAKE_BUTTON_PIN);
+  } else {
+    rtc_gpio_pulldown_en((gpio_num_t)WAKE_BUTTON_PIN);
+    rtc_gpio_pullup_dis((gpio_num_t)WAKE_BUTTON_PIN);
+  }
+}
+#endif
+
 #if DEV_MODE
 // 개발 모드: 잠들지 않고 트리거를 기다린다. 시리얼에 n(+Enter) 또는 BOOT 버튼이면 소프트 리셋으로 처음부터 다시 실행한다.
 [[noreturn]] void waitForDevTrigger() {
   Serial.println("[dev] 시리얼에 n 입력 또는 BOOT 버튼 -> 서버를 다시 호출해 다음 사진 표시");
   pinMode(SETUP_BUTTON_PIN, INPUT_PULLUP);
+#if WAKE_BUTTON_PIN >= 0
+  pinMode(WAKE_BUTTON_PIN, WAKE_BUTTON_ACTIVE_LEVEL == 0 ? INPUT_PULLUP : INPUT_PULLDOWN);
+#endif
   while (true) {
     if (Serial.available() && tolower(Serial.read()) == 'n') break;
+#if WAKE_BUTTON_PIN >= 0
+    if (wakeButtonPressed()) {
+      while (wakeButtonPressed()) delay(10);  // 뗄 때까지
+      break;
+    }
+#endif
     if (digitalRead(SETUP_BUTTON_PIN) == LOW) {
       delay(50);  // 채터링 제거
       if (digitalRead(SETUP_BUTTON_PIN) == LOW) {
@@ -69,6 +104,9 @@ struct FrameResult {
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
   esp_sleep_enable_timer_wakeup((uint64_t)seconds * 1000000ULL);
+#if WAKE_BUTTON_PIN >= 0
+  enableWakeButton();
+#endif
   esp_deep_sleep_start();
 }
 
@@ -182,7 +220,7 @@ void setup() {
   // 0. 설정 모드: 저장된 설정이 없거나, 전원/리셋 직후 버튼을 눌렀을 때 (타이머 깨어남은 확인 생략)
   g_cfg = loadSettings();
   bool wantSetup = !g_cfg.valid();
-  if (!wantSetup && esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_TIMER && esp_reset_reason() != ESP_RST_SW) {
+  if (!wantSetup && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_UNDEFINED && esp_reset_reason() != ESP_RST_SW) {
     pinMode(SETUP_BUTTON_PIN, INPUT_PULLUP);
     Serial.printf("[setup] %d ms 안에 버튼(GPIO%d)을 누르면 설정 모드\n", SETUP_BUTTON_WINDOW_MS, SETUP_BUTTON_PIN);
     uint32_t t0 = millis();

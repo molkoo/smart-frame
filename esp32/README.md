@@ -56,6 +56,19 @@ ESP32-S3 (N16R8) + GooDisplay GDEP073E01 용 스케치입니다. 서버 계약�
 | BUSY | 7 |
 | VCC / GND | 3.3V / GND |
 
+**깨우기 버튼** (VCC / GND / OUT 3핀 모듈, 기본 GPIO21. `config.h`의 `WAKE_BUTTON_PIN`)
+
+| 버튼 모듈 | ESP32-S3 |
+|---|---|
+| VCC | 3V3 |
+| GND | GND |
+| OUT | GPIO21 |
+
+- 모듈은 **3.3V**로 동작시키세요. 5V로 쓰면 OUT이 5V가 되어 ESP32 GPIO가 손상될 수 있습니다.
+- deep sleep 중에 누르면 깨어나 리셋(EN)을 누른 것처럼 처음부터 실행하고 서버를 호출합니다. 서버의 10분 가드(`MIN_ADVANCE_SEC`) 안이면 같은 사진을 받습니다.
+- 극성은 `WAKE_BUTTON_ACTIVE_LEVEL`로 맞춥니다 (0: 누르면 LOW, 1: 누르면 HIGH). 반대로 설정되어 있으면 시리얼에 `[btn] ... 극성이나 배선을 확인하세요`가 찍히고 버튼 깨우기가 꺼집니다.
+- GPIO는 RTC 지원 핀(ESP32-S3는 0~21)이어야 deep sleep에서 깨울 수 있습니다.
+
 N16R8은 GPIO 26~37을 플래시·옥타 PSRAM이 쓰므로 피하세요. 전원이 들어와 있을 때 FPC 커넥터를 꽂거나 뽑지 마세요.
 
 ## 동작 요약
