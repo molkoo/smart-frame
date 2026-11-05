@@ -5,9 +5,15 @@
 # 이미지는 개발 PC 에서 빌드해서 올린다 (저장소 루트에서):
 #   docker build -t parktaeyoul/smart-frame:latest .
 #   docker push parktaeyoul/smart-frame:latest        # 소스가 들어 있으니 비공개 저장소 권장
-# NAS 에서:  docker compose pull && docker compose up -d
+# NAS 에서: Portainer → Stacks → Add stack → Web editor 에 이 파일을 붙여넣고, 아래 <...> 값을 채워 Deploy.
+#   이미지 갱신은 스택 편집 화면에서 "Re-pull image" 를 켜고 Update the stack.
 #
-# NAS 에 만들어 둘 것: /volume1/docker/smart_frame/.env (비밀 값, .env.example 참고), /volume1/docker/smart_frame/data (폴더)
+# NAS 에 만들어 둘 것: /volume1/docker/smart_frame/data (폴더)
+#
+# 비밀 값은 env_file 대신 environment 에 직접 쓴다. Portainer 는 env_file 경로를 NAS 가 아니라 자기 컨테이너 안에서 찾고,
+# Portainer 화면의 "Environment variables" 칸은 ${VAR} 치환에만 쓰여 컨테이너로 전달되지 않는다.
+# compose 는 값 안의 $ 를 변수로 치환하므로 $ 는 $$ 로 써야 한다 (ADMIN_PASSWORD_HASH 는
+# python -m app.cli hash-password 가 출력하는 compose 용 줄을 그대로 붙여넣으면 된다).
 services:
   smart-frame:
     image: parktaeyoul/smart-frame:latest
@@ -15,9 +21,20 @@ services:
     restart: unless-stopped
     ports:
       - "8800:8800"
-    env_file:
-      - /volume1/docker/smart_frame/.env
     environment:
+      # ── 꼭 채울 값 ──
+      # 외부에서 접속하는 HTTPS 주소 (NPM 도메인). 로그인 쿠키·Origin 검사에 쓰인다
+      PUBLIC_BASE_URL: https://<도메인>
+      # 긴 무작위 문자열 (예: python -c "import secrets; print(secrets.token_urlsafe(48))"). $ 가 있으면 $$ 로
+      SESSION_SECRET: '<무작위 문자열>'
+      # hash-password 출력의 compose 용 값 ($ 가 모두 $$ 로 바뀐 것)
+      ADMIN_PASSWORD_HASH: '<$$argon2id$$v=19$$...>'
+      # 공공데이터포털 서비스 키 (비우면 Open-Meteo). Encoding 키 그대로 붙여넣어도 된다
+      DATA_GO_KR_KEY: ''
+      WEATHER_LAT: '37.5665'
+      WEATHER_LON: '126.9780'
+      # 그 밖의 선택 값(AIR_STATION, FRAME_MM, ROTATION 등)은 .env.example 참고해서 여기에 추가
+      # ── 고정 값 ──
       ENV: production
       DATA_DIR: /data
       # 관리 화면이 "액자 펌웨어에 넣을 주소"로 보여줄 NAS 의 LAN IP (안내 문구일 뿐, 동작에는 영향 없음)

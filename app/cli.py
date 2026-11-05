@@ -29,7 +29,11 @@ def main(argv: list[str] | None = None) -> int:
         if pw != getpass.getpass("한 번 더: "):
             print("비밀번호가 일치하지 않습니다.", file=sys.stderr)
             return 1
-        print(f"ADMIN_PASSWORD_HASH='{hash_password(pw)}'")  # .env 에 그대로 붙여넣기 ($ 때문에 작은따옴표 필수)
+        h = hash_password(pw)
+        print(f"# .env 용:
+ADMIN_PASSWORD_HASH='{h}'")  # $ 때문에 작은따옴표 필수
+        print(f"# docker-compose.yml(Portainer) environment 용:
+      ADMIN_PASSWORD_HASH: '{h.replace('$', '$$')}'")
         return 0
 
     settings = get_settings()
