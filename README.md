@@ -119,8 +119,8 @@ NAS(UGREEN DXP2800, Intel N100)의 Portainer 스택으로 운영하고, HTTPS는
 
 ```bash
 # 이미지 빌드 후 업로드 (x86-64 NAS 기준. ARM 장비면 그 아키텍처로 빌드)
-docker build -t <도커허브ID>/smart-frame:latest .
-docker push <도커허브ID>/smart-frame:latest
+docker build -t your-dockerhub-id/smart-frame:latest .
+docker push your-dockerhub-id/smart-frame:latest
 ```
 
 1. `docker-compose.yml`의 `image:`를 위에서 올린 이름으로 바꿉니다.
@@ -128,7 +128,7 @@ docker push <도커허브ID>/smart-frame:latest
    - 비밀 값은 `env_file` 대신 `environment:`에 직접 씁니다. Portainer는 `env_file` 경로를 자기 컨테이너 안에서 찾고, 화면의 "Environment variables" 칸은 `${VAR}` 치환에만 쓰입니다.
    - compose는 값 안의 `$`를 변수로 치환하므로 **`$`는 `$$`로** 씁니다. `ADMIN_PASSWORD_HASH`는 `hash-password`의 compose 용 출력을 그대로 붙여넣으세요. 확인: `docker exec smart-frame printenv ADMIN_PASSWORD_HASH`
    - 값을 채운 compose 파일은 저장소에 커밋하지 마세요.
-3. 호스트에 데이터 폴더(compose의 `/volume1/docker/smart_frame/data`, 환경에 맞게 변경)를 만들어 둡니다.
+3. 호스트에 데이터 폴더를 만들고, compose의 `/path/to/smart_frame/data`를 그 절대 경로로 바꿉니다 (예: `/volume1/docker/smart_frame/data`).
 
 - NPM은 `<NAS IP>:8800`으로 프록시하고 Advanced에 `client_max_body_size 35m;`를 넣습니다.
 - 처음 NPM으로 접속한 뒤 `docker logs smart-frame`에 내 공인 IP가 찍히는지 확인합니다. 사설 IP(172.x 등)가 찍히면 그 대역을 `FORWARDED_ALLOW_IPS`에 추가합니다.

@@ -1,14 +1,16 @@
-# NAS(UGREEN DXP2800)용. 포트는 8800 으로 고정한다.
+# Docker 서버(NAS 등)용 Portainer 스택. 포트는 8800 으로 고정한다. <...> 자리는 모두 자기 값으로 바꾼다.
+# (작성자는 UGREEN DXP2800 NAS 에서 운영한다)
 #   - ESP32 → http://<NAS IP>:8800/api/v1/device/frame   (LAN 직접 접속, 공유기 포워딩 없음)
 #   - NPM   → Forward Hostname/IP `<NAS IP>`, Forward Port `8800`, Scheme http
 #
 # 이미지는 개발 PC 에서 빌드해서 올린다 (저장소 루트에서):
-#   docker build -t parktaeyoul/smart-frame:latest .
-#   docker push parktaeyoul/smart-frame:latest        # 소스가 들어 있으니 비공개 저장소 권장
+#   docker build -t your-dockerhub-id/smart-frame:latest .
+#   docker push your-dockerhub-id/smart-frame:latest
 # NAS 에서: Portainer → Stacks → Add stack → Web editor 에 이 파일을 붙여넣고, 아래 <...> 값을 채워 Deploy.
 #   이미지 갱신은 스택 편집 화면에서 "Re-pull image" 를 켜고 Update the stack.
 #
-# NAS 에 만들어 둘 것: /volume1/docker/smart_frame/data (폴더)
+# 서버에 만들어 둘 것: 사진·DB 를 둘 데이터 폴더 (아래 volumes 의 /path/to/smart_frame/data 를 바꾼다, 예: /volume1/docker/smart_frame/data).
+#   Portainer 에서는 상대 경로(./data)가 Portainer 컨테이너 기준이 되므로 호스트의 절대 경로를 쓴다.
 #
 # 비밀 값은 env_file 대신 environment 에 직접 쓴다. Portainer 는 env_file 경로를 NAS 가 아니라 자기 컨테이너 안에서 찾고,
 # Portainer 화면의 "Environment variables" 칸은 ${VAR} 치환에만 쓰여 컨테이너로 전달되지 않는다.
@@ -16,7 +18,7 @@
 # python -m app.cli hash-password 가 출력하는 compose 용 줄을 그대로 붙여넣으면 된다).
 services:
   smart-frame:
-    image: parktaeyoul/smart-frame:latest
+    image: your-dockerhub-id/smart-frame:latest
     container_name: smart-frame
     restart: unless-stopped
     ports:
@@ -46,7 +48,7 @@ services:
       FORWARDED_ALLOW_IPS: 172.16.0.0/12
       TZ: Asia/Seoul
     volumes:
-      - /volume1/docker/smart_frame/data:/data
+      - /path/to/smart_frame/data:/data
     networks:
       - app-network
     healthcheck:
