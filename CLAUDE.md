@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-FastAPI server for an ESP32-S3 e-paper photo frame (GooDisplay GDEP073E01, 7.3" Spectra 6, 6 colors, 800×480 native, **mounted portrait**). The owner uploads photos in a web admin UI; the server crops/enhances/dithers them to the 6-color palette and serves the panel-ready bytes at a fixed URL that the ESP32 polls. Firmware is a **separate project** — this repo only owns the HTTP contract. `docs/TRD.md` (Korean) is the design spec; §7 is the device contract.
+FastAPI server for an ESP32-S3 e-paper photo frame (GooDisplay GDEP073E01, 7.3" Spectra 6, 6 colors, 800×480 native, **mounted portrait**). The owner uploads photos in a web admin UI; the server crops/enhances/dithers them to the 6-color palette and serves the panel-ready bytes at a fixed URL that the ESP32 polls. The Arduino firmware lives in `esp32/smart_frame/` (see `esp32/README.md`); the server side owns the HTTP contract. `docs/TRD.md` (Korean) is the design spec; §7 is the device contract.
 
 Status: M1–M4 done (imaging, DB/auth/photo+device APIs, web UI, device frame endpoint with photo selection). M5 (NAS deployment) is partly done: `Dockerfile` + `docker-compose.yml` build and run on the dev PC (linux/amd64; target NAS is a UGREEN DXP2800 = Intel N100, also x86-64), and the proxy-related app code is tested. Not yet done: actual NAS deployment and bind-mount permissions there. The owner sets up Nginx Proxy Manager (HTTPS, domain) themselves — there is no Caddy. Not implemented from the TRD: manual "show this photo next" (`Device.pinned_photo_id` column exists but nothing reads or sets it), display history UI, per-device rotation.
 
